@@ -172,6 +172,28 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
     );
   }
 
+  /// Quién la tiene, desde cuándo y cuándo debe devolverla.
+  List<Widget> _loanInfo(Map<String, dynamic> tool) {
+    final holder = tool['currentHolder'];
+    final prestamo = DateTime.tryParse(tool['fechaPrestamo'] ?? '');
+    final devolucion = DateTime.tryParse(tool['fechaDevolucionEstimada'] ?? '');
+    final vencida = devolucion != null && devolucion.isBefore(DateTime.now());
+    final fmt = DateFormat('dd/MM/yyyy');
+    return [
+      if (holder is Map)
+        Text('Con: ${holder['nombre'] ?? ''} ${holder['apellidoPaterno'] ?? ''}'.trim()),
+      if (prestamo != null) Text('Entregada: ${fmt.format(prestamo.toLocal())}'),
+      if (devolucion != null)
+        Text(
+          'Devolver: ${fmt.format(devolucion.toLocal())}${vencida ? ' (vencida)' : ''}',
+          style: TextStyle(
+            color: vencida ? Colors.red : null,
+            fontWeight: vencida ? FontWeight.bold : null,
+          ),
+        ),
+    ];
+  }
+
   Future<void> _showHistoryDialog(Map<String, dynamic> tool) async {
     showDialog(
       context: context,
@@ -219,7 +241,11 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
                             color: isEntrada ? Colors.green : Colors.orange,
                           ),
                           title: Text('${record['type']} - $workerName', style: const TextStyle(fontSize: 14)),
-                          subtitle: Text(formattedDate, style: const TextStyle(fontSize: 12)),
+                          subtitle: Text(
+                            '${isEntrada ? 'Recibido' : 'Entrega'}: $formattedDate'
+                            '${DateTime.tryParse(record['fechaDevolucionEstimada'] ?? '') != null ? '\nDevolución estimada: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(record['fechaDevolucionEstimada']).toLocal())}' : ''}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
                         );
                       },
                     ),
@@ -285,6 +311,7 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
                         if (tool['numeroSerie'] != null && tool['numeroSerie'].toString().isNotEmpty)
                           Text('Serie: ${tool['numeroSerie']}'),
                         Text(status, style: TextStyle(color: _getStatusColor(status), fontWeight: FontWeight.bold)),
+                        if (status == 'PRESTADO') ..._loanInfo(tool),
                       ],
                     ),
                     trailing: Row(
