@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
+import 'auth_service.dart';
 
 class ApiService {
   Future<Map<String, String>> _getHeaders() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token'); 
+    final token = await AuthService.instance?.getValidToken();
 
     final headers = {
       'Content-Type': 'application/json',

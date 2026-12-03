@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 import 'services/auth_service.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/splash_screen.dart';
+import 'screens/forgot_password_screen.dart';
 import 'theme/app_colors.dart';
 
 void main() {
@@ -45,7 +45,6 @@ class _AppRootState extends State<AppRoot> {
   @override
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
-    print('DEBUG: AppRoot rebuilding. isAuthenticated: ${authService.isAuthenticated}');
 
     return MaterialApp(
       title: 'LuViRex - VCM',
@@ -150,10 +149,15 @@ class _LoginScreenState extends State<LoginScreen>
 
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _obscureNewPassword = true;
 
   @override
   void initState() {
     super.initState();
+    final auth = Provider.of<AuthService>(context, listen: false);
+    if (auth.rememberMe && auth.rememberedEmail.isNotEmpty) {
+      _emailController.text = auth.rememberedEmail;
+    }
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1000),
@@ -172,20 +176,27 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _login() async {
+    if (_isLoading) return;
+    FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final success = await Provider.of<AuthService>(context, listen: false)
-        .login(email, password);
+    final authService = Provider.of<AuthService>(context, listen: false);
+    // La contraseña NO se recorta: un espacio puede ser parte de ella.
+    final result = await authService.login(
+      _emailController.text,
+      _passwordController.text,
+    );
 
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    final authService = Provider.of<AuthService>(context, listen: false);
-    if (!success && !authService.isNewPasswordRequired && mounted) {
+    if (result == LoginResult.success) {
+      // Le indica al sistema (Google / iCloud) que guarde la contraseña.
+      TextInput.finishAutofillContext();
+    } else if (result == LoginResult.failure) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Error al iniciar sesión. Verifica tus credenciales.'),
+          content: Text(authService.lastError ??
+              'Error al iniciar sesión. Verifica tus credenciales.'),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -195,11 +206,11 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _submitNewPassword() async {
-    final newPassword = _newPasswordController.text.trim();
-    if (newPassword.length < 6) {
+    final newPassword = _newPasswordController.text;
+    if (newPassword.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('La contraseña debe tener al menos 6 caracteres'),
+          content: const Text('La contraseña debe tener al menos 8 caracteres'),
           backgroundColor: AppColors.warning,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -217,6 +228,7 @@ class _LoginScreenState extends State<LoginScreen>
     setState(() => _isLoading = false);
 
     if (errorMsg == null) {
+      TextInput.finishAutofillContext();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Contraseña actualizada exitosamente'),
@@ -413,7 +425,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildLoginForm() {
-    return Column(
+    final auth = Provider.of<AuthService>(context);
+    return AutofillGroup(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
@@ -423,10 +437,20 @@ class _LoginScreenState extends State<LoginScreen>
             prefixIcon: Icon(Icons.email_outlined),
           ),
           keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.none,
+          autofillHints: const [AutofillHints.username, AutofillHints.email],
         ),
         const SizedBox(height: 16),
         TextField(
           controller: _passwordController,
+          autofillHints: const [AutofillHints.password],
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _login(),
+          autocorrect: false,
+          enableSuggestions: false,
           decoration: InputDecoration(
             labelText: 'Contraseña',
             prefixIcon: const Icon(Icons.lock_outline),
@@ -440,7 +464,41 @@ class _LoginScreenState extends State<LoginScreen>
           ),
           obscureText: _obscurePassword,
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => auth.setRememberMe(!auth.rememberMe),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: auth.rememberMe,
+                      activeColor: AppColors.primary,
+                      onChanged: (v) => auth.setRememberMe(v ?? false),
+                    ),
+                    const Flexible(
+                      child: Text('Recordarme',
+                          style: TextStyle(fontSize: 13)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ForgotPasswordScreen(
+                    initialEmail: _emailController.text,
+                  ),
+                ),
+              ),
+              child: const Text('¿Olvidaste tu contraseña?',
+                  style: TextStyle(fontSize: 13)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
         _isLoading
             ? const Center(
                 child: CircularProgressIndicator(
@@ -468,6 +526,7 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
               ),
       ],
+      ),
     );
   }
 
@@ -520,13 +579,29 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
         const SizedBox(height: 20),
-        TextField(
-          controller: _newPasswordController,
-          decoration: const InputDecoration(
-            labelText: 'Nueva Contraseña',
-            prefixIcon: Icon(Icons.lock_reset),
+        AutofillGroup(
+          child: TextField(
+            controller: _newPasswordController,
+            autofillHints: const [AutofillHints.newPassword],
+            autocorrect: false,
+            enableSuggestions: false,
+            onSubmitted: (_) => _submitNewPassword(),
+            decoration: InputDecoration(
+              labelText: 'Nueva Contraseña',
+              prefixIcon: const Icon(Icons.lock_reset),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscureNewPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: AppColors.textSecondary,
+                ),
+                onPressed: () =>
+                    setState(() => _obscureNewPassword = !_obscureNewPassword),
+              ),
+            ),
+            obscureText: _obscureNewPassword,
           ),
-          obscureText: true,
         ),
         const SizedBox(height: 28),
         _isLoading
@@ -554,6 +629,17 @@ class _LoginScreenState extends State<LoginScreen>
                   ],
                 ),
               ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _isLoading
+              ? null
+              : () {
+                  _newPasswordController.clear();
+                  Provider.of<AuthService>(context, listen: false)
+                      .cancelNewPassword();
+                },
+          child: const Text('Volver'),
+        ),
       ],
     );
   }

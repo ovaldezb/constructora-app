@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
 import 'qr_scanner_screen.dart';
 
@@ -20,6 +21,14 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
   final _commentController = TextEditingController();
   String _type = 'SALIDA';
   bool _isLoading = false;
+
+  /// Fecha de entrega (SALIDA) o de recibido (ENTRADA). Por defecto: ahora.
+  DateTime _fechaMovimiento = DateTime.now();
+
+  /// Solo SALIDA: fecha comprometida de devolución (opcional).
+  DateTime? _fechaDevolucion;
+  final _dateFmt = DateFormat('dd/MM/yyyy HH:mm');
+  final _dayFmt = DateFormat('dd/MM/yyyy');
   List<dynamic> _history = [];
 
   List<File> _imageFiles = [];
@@ -48,6 +57,72 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
         print('Error fetching history: $e');
       }
     }
+  }
+
+  Future<void> _pickFechaMovimiento() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _fechaMovimiento,
+      firstDate: now.subtract(const Duration(days: 365)),
+      lastDate: now.add(const Duration(days: 365)),
+      helpText: _type == 'SALIDA' ? 'Fecha de entrega' : 'Fecha de recibido',
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_fechaMovimiento),
+    );
+    if (!mounted) return;
+    final t = time ?? TimeOfDay.fromDateTime(_fechaMovimiento);
+    setState(() {
+      _fechaMovimiento =
+          DateTime(date.year, date.month, date.day, t.hour, t.minute);
+      if (_fechaDevolucion != null &&
+          _fechaDevolucion!.isBefore(_fechaMovimiento)) {
+        _fechaDevolucion = null;
+      }
+    });
+  }
+
+  Future<void> _pickFechaDevolucion() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _fechaDevolucion ??
+          _fechaMovimiento.add(const Duration(days: 1)),
+      firstDate: DateTime(_fechaMovimiento.year, _fechaMovimiento.month,
+          _fechaMovimiento.day),
+      lastDate: _fechaMovimiento.add(const Duration(days: 730)),
+      helpText: 'Fecha estimada de devolución',
+    );
+    if (date == null || !mounted) return;
+    // Fin del día elegido: así nunca queda antes de la fecha de entrega.
+    setState(() => _fechaDevolucion =
+        DateTime(date.year, date.month, date.day, 23, 59));
+  }
+
+  Widget _dateTile({
+    required IconData icon,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+    VoidCallback? onClear,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          prefixIcon: Icon(icon),
+          suffixIcon: onClear != null
+              ? IconButton(icon: const Icon(Icons.clear), onPressed: onClear)
+              : const Icon(Icons.edit_calendar),
+        ),
+        child: Text(value),
+      ),
+    );
   }
 
   Future<void> _scanQR(TextEditingController controller) async {
@@ -158,7 +233,10 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
         'type': _type,
         'comentario': comment,
         if (photoUrls.isNotEmpty) 'photoUrls': photoUrls,
-        'timestamp': DateTime.now().toIso8601String(),
+        'timestamp': _fechaMovimiento.toUtc().toIso8601String(),
+        if (_type == 'SALIDA' && _fechaDevolucion != null)
+          'fechaDevolucionEstimada':
+              _fechaDevolucion!.toUtc().toIso8601String(),
       };
 
       await _apiService.post('/tool-records', payload);
@@ -171,6 +249,8 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
         _toolIdController.clear();
         _commentController.clear();
         _imageFiles.clear();
+        _fechaMovimiento = DateTime.now();
+        _fechaDevolucion = null;
         _fetchHistory();
       }
     } catch (e) {
@@ -275,8 +355,36 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
                         DropdownMenuItem(value: 'SALIDA', child: Text('Salida (Préstamo) 📤')),
                         DropdownMenuItem(value: 'ENTRADA', child: Text('Entrada (Devolución) 📥')),
                       ],
-                      onChanged: (v) => setState(() => _type = v!),
+                      onChanged: (v) => setState(() {
+                        _type = v!;
+                        if (_type == 'ENTRADA') _fechaDevolucion = null;
+                      }),
                     ),
+                    const SizedBox(height: 12),
+                    _dateTile(
+                      icon: _type == 'SALIDA'
+                          ? Icons.outbox_outlined
+                          : Icons.move_to_inbox_outlined,
+                      label: _type == 'SALIDA'
+                          ? 'Fecha de entrega'
+                          : 'Fecha de recibido',
+                      value: _dateFmt.format(_fechaMovimiento),
+                      onTap: _pickFechaMovimiento,
+                    ),
+                    if (_type == 'SALIDA') ...[
+                      const SizedBox(height: 12),
+                      _dateTile(
+                        icon: Icons.event_available,
+                        label: 'Devolución estimada (opcional)',
+                        value: _fechaDevolucion != null
+                            ? _dayFmt.format(_fechaDevolucion!)
+                            : 'Sin fecha',
+                        onTap: _pickFechaDevolucion,
+                        onClear: _fechaDevolucion != null
+                            ? () => setState(() => _fechaDevolucion = null)
+                            : null,
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     TextField(
                       controller: _commentController,
@@ -363,7 +471,9 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
                         itemBuilder: (context, index) {
                           final item = _history[index];
                           final isExit = item['type'] == 'SALIDA';
-                          final date = DateTime.tryParse(item['timestamp'])?.toLocal().toString().split('.')[0] ?? item['timestamp'];
+                          final parsed = DateTime.tryParse(item['timestamp'] ?? '');
+                          final date = parsed != null ? _dateFmt.format(parsed.toLocal()) : (item['timestamp'] ?? '');
+                          final devolucion = DateTime.tryParse(item['fechaDevolucionEstimada'] ?? '');
                           
                           // Handle populated fields or ID strings
                           String toolName = item['toolId'] is Map ? item['toolId']['descripcion'] : (item['toolId'] ?? 'Desconocida');
@@ -386,7 +496,11 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
                                 ),
                               ),
                               title: Text('$toolName - $empName'),
-                              subtitle: Text('$date\n${item['comentario'] ?? ''}'),
+                              subtitle: Text(
+                                '${isExit ? 'Entrega' : 'Recibido'}: $date'
+                                '${devolucion != null ? '\nDevolución estimada: ${_dayFmt.format(devolucion.toLocal())}' : ''}'
+                                '${(item['comentario'] ?? '').toString().isNotEmpty ? '\n${item['comentario']}' : ''}',
+                              ),
                               isThreeLine: true,
                             ),
                           );
