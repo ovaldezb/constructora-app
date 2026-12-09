@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../widgets/searchable_list.dart';
 import '../supervisor/attendance_scan_screen.dart';
 import 'employee_form_screen.dart';
+import '../../widgets/employee_status.dart';
 
 class EmployeeManagementScreen extends StatefulWidget {
   const EmployeeManagementScreen({super.key});
@@ -53,31 +54,6 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-      }
-    }
-  }
-
-  Future<void> _deleteEmployee(String id) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirmar Eliminación'),
-        content: const Text('¿Estás seguro de eliminar este empleado?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar', style: TextStyle(color: Colors.red))),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      try {
-        await _apiService.delete('/employees/$id');
-        _fetchEmployees();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error al eliminar: $e')));
-        }
       }
     }
   }
@@ -316,8 +292,15 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                           onPressed: () => _showHistoryDialog(emp),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => _deleteEmployee(emp['_id']),
+                          tooltip: (emp['isActivo'] ?? true) ? 'Dar de baja' : 'Reactivar',
+                          icon: Icon((emp['isActivo'] ?? true) ? Icons.person_off : Icons.person_add_alt_1,
+                              color: (emp['isActivo'] ?? true) ? Colors.red : Colors.green),
+                          onPressed: () async {
+                            if (await setEmployeeActive(context, _apiService, emp,
+                                active: !(emp['isActivo'] ?? true))) {
+                              _fetchEmployees();
+                            }
+                          },
                         ),
                       ],
                     ),
