@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/api_service.dart';
+import '../../utils/locations.dart';
 import 'product_form_screen.dart';
 
 class ProductInventoryScreen extends StatefulWidget {
@@ -31,7 +32,8 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
       if (mounted) {
         setState(() {
           _products = productsData as List<dynamic>;
-          _locations = locationsData as List<dynamic>;
+          // Solo activas: las eliminadas/desactivadas ya no son destino válido.
+          _locations = activeLocations(locationsData as List<dynamic>);
           _isLoading = false;
         });
       }
@@ -86,7 +88,8 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
   Future<void> _registerMovement(Map<String, dynamic> product) async {
     final quantityController = TextEditingController();
     String type = 'ENTRADA';
-    String? locationId = _locations.isNotEmpty ? _locations[0]['_id'] : null;
+    // Sin preselección: antes se elegía la primera de la lista sin que el usuario lo notara.
+    String? locationId;
 
     if (_locations.isEmpty) {
        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No hay locaciones registradas. Crea una primero.')));
@@ -127,7 +130,9 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
               if (type == 'SALIDA') ...[
                 const SizedBox(height: 20),
                 DropdownButtonFormField<String>(
+                  key: const Key('inventory-location'),
                   value: locationId,
+                  hint: const Text('Selecciona la locación'),
                   decoration: const InputDecoration(
                     labelText: 'Locación de Destino',
                     border: OutlineInputBorder(),
@@ -190,7 +195,7 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
       } catch (e) {
         if (mounted) {
           setState(() => _isLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${apiErrorMessage(e)}')));
         }
       }
     }

@@ -7,18 +7,24 @@ import 'package:path_provider/path_provider.dart';
 import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
+import '../../utils/tools.dart';
 import 'tool_form_screen.dart';
+import 'tool_movement_dialog.dart';
 
 class ToolManagementScreen extends StatefulWidget {
-  const ToolManagementScreen({super.key});
+  /// [api] solo se sustituye en pruebas.
+  const ToolManagementScreen({super.key, this.api});
+
+  final ApiService? api;
 
   @override
   State<ToolManagementScreen> createState() => _ToolManagementScreenState();
 }
 
 class _ToolManagementScreenState extends State<ToolManagementScreen> {
-  final _apiService = ApiService();
+  late final ApiService _apiService = widget.api ?? ApiService();
   List<dynamic> _tools = [];
+  List<dynamic> _employees = [];
   bool _isLoading = true;
 
   @override
@@ -30,19 +36,34 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
   Future<void> _fetchTools() async {
     setState(() => _isLoading = true);
     try {
-      final data = await _apiService.get('/tools');
+      final results = await Future.wait([
+        _apiService.get('/tools'),
+        // Para elegir a quién se asigna; si falla, la lista de herramientas igual se muestra.
+        _apiService.get('/employees').catchError((_) => <dynamic>[]),
+      ]);
       if (mounted) {
         setState(() {
-          _tools = data as List<dynamic>;
+          _tools = results[0] as List<dynamic>;
+          _employees = results[1] as List<dynamic>;
           _isLoading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${apiErrorMessage(e)}')));
       }
     }
+  }
+
+  Future<void> _registerMovement(Map<String, dynamic> tool) async {
+    final lending = nextMovementType(tool) == 'SALIDA';
+    final ok = await showToolMovementDialog(context, api: _apiService, tool: tool, employees: _employees);
+    if (!ok || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(lending ? 'Herramienta asignada ✅' : 'Herramienta recibida ✅')),
+    );
+    _fetchTools();
   }
 
   Future<void> _deleteTool(String id) async {
@@ -181,7 +202,12 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
     final fmt = DateFormat('dd/MM/yyyy');
     return [
       if (holder is Map)
-        Text('Con: ${holder['nombre'] ?? ''} ${holder['apellidoPaterno'] ?? ''}'.trim()),
+        Text('Con: ${personName(holder)}', style: const TextStyle(fontWeight: FontWeight.w600))
+      else
+        const Text(
+          'Sin responsable registrado: usa "Asignar"',
+          style: TextStyle(color: Colors.orange, fontWeight: FontWeight.w600),
+        ),
       if (prestamo != null) Text('Entregada: ${fmt.format(prestamo.toLocal())}'),
       if (devolucion != null)
         Text(
@@ -203,7 +229,7 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
 
     try {
       final String toolId = tool['_id'];
-      final data = await _apiService.get('/tool-records?toolId=$toolId&limit=5');
+      final data = await _apiService.get('/tool-records?toolId=$toolId&limit=20');
       final List<dynamic> records = data as List<dynamic>;
 
       if (mounted) {
@@ -230,20 +256,21 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
                         
                         // En listToolRecords populaste a 'employeeId' completo. 
                         // Verificamos si existe el nombre.
-                        String workerName = 'Desconocido';
-                        if (record['employeeId'] != null) {
-                          workerName = '${record['employeeId']['nombre']} ${record['employeeId']['apellidoPaterno'] ?? ''}'.trim();
-                        }
+                        final workerName = record['employeeId'] is Map
+                            ? personName(record['employeeId'])
+                            : 'Desconocido';
+                        final comentario = (record['comentario'] ?? '').toString().trim();
 
                         return ListTile(
                           leading: Icon(
                             isEntrada ? Icons.arrow_downward : Icons.arrow_upward,
                             color: isEntrada ? Colors.green : Colors.orange,
                           ),
-                          title: Text('${record['type']} - $workerName', style: const TextStyle(fontSize: 14)),
+                          title: Text('${isEntrada ? 'Recibida de' : 'Entregada a'} $workerName', style: const TextStyle(fontSize: 14)),
                           subtitle: Text(
                             '${isEntrada ? 'Recibido' : 'Entrega'}: $formattedDate'
-                            '${DateTime.tryParse(record['fechaDevolucionEstimada'] ?? '') != null ? '\nDevolución estimada: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(record['fechaDevolucionEstimada']).toLocal())}' : ''}',
+                            '${DateTime.tryParse(record['fechaDevolucionEstimada'] ?? '') != null ? '\nDevolución estimada: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(record['fechaDevolucionEstimada']).toLocal())}' : ''}'
+                            '${comentario.isNotEmpty ? '\n$comentario' : ''}',
                             style: const TextStyle(fontSize: 12),
                           ),
                         );
@@ -263,7 +290,7 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
       if (mounted) {
         Navigator.pop(context); // Close loading dialog
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al cargar historial: $e')),
+          SnackBar(content: Text('Error al cargar historial: ${apiErrorMessage(e)}')),
         );
       }
     }
@@ -312,6 +339,17 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
                           Text('Serie: ${tool['numeroSerie']}'),
                         Text(status, style: TextStyle(color: _getStatusColor(status), fontWeight: FontWeight.bold)),
                         if (status == 'PRESTADO') ..._loanInfo(tool),
+                        if (isActive && canRegisterMovement(tool))
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              key: Key('movement-${tool['_id']}'),
+                              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                              onPressed: () => _registerMovement(tool),
+                              icon: Icon(nextMovementType(tool) == 'ENTRADA' ? Icons.move_to_inbox : Icons.outbox),
+                              label: Text(nextMovementType(tool) == 'ENTRADA' ? 'Recibir' : 'Asignar'),
+                            ),
+                          ),
                       ],
                     ),
                     trailing: Row(

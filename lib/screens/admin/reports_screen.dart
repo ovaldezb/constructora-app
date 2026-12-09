@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
-import 'dart:typed_data';
 import '../../services/api_service.dart';
+import '../../utils/xlsx.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -54,12 +54,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final String endDateStr = formatter.format(_selectedDateRange!.end);
 
       final endpoint = '/attendance/report?startDate=$startDateStr&endDate=$endDateStr';
-      final responseBytes = await _apiService.getRaw(endpoint);
+      // Con el Accept de Excel, API Gateway entrega el binario y no el base64.
+      final responseBytes = ensureXlsxBytes(
+        await _apiService.getBytes(endpoint, accept: ApiService.xlsxMimeType),
+      );
 
       final xFile = XFile.fromData(
-        responseBytes as Uint8List,
+        responseBytes,
         name: 'reporte_asistencia_${startDateStr}_${endDateStr}.xlsx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        mimeType: ApiService.xlsxMimeType,
       );
 
       await Share.shareXFiles(
@@ -69,7 +72,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al descargar el reporte: $e')),
+          SnackBar(content: Text('Error al descargar el reporte: ${e is FormatException ? e.message : apiErrorMessage(e)}')),
         );
       }
     } finally {

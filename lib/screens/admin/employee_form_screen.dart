@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../utils/locations.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
@@ -96,11 +97,12 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
 
   Future<void> _fetchLocations() async {
     try {
-      final data = await _apiService.get('/locations');
+      // Con inactivas para no perder la locación actual del empleado si se desactivó
+      // (el Dropdown truena si su valor no está entre las opciones).
+      final data = await _apiService.get('/locations?includeInactive=true');
       if (mounted) {
         setState(() {
-          // Filter only active locations
-          _locations = (data as List<dynamic>).where((l) => l['isActivo'] == true).toList();
+          _locations = selectableLocations(data as List<dynamic>, _selectedLocationId);
         });
       }
     } catch (e) {
@@ -296,12 +298,13 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
               ),
               if (_assignLocation)
                 DropdownButtonFormField<String>(
-                  value: _selectedLocationId,
+                  // Hasta que carguen las locaciones, el valor actual aún no está en la lista.
+                  value: _locations.any((l) => l['_id'] == _selectedLocationId) ? _selectedLocationId : null,
                   decoration: const InputDecoration(labelText: 'Seleccionar Locación'),
                   items: _locations.map<DropdownMenuItem<String>>((loc) {
                     return DropdownMenuItem<String>(
                       value: loc['_id'],
-                      child: Text(loc['nombre']),
+                      child: Text(isActiveLocation(loc) ? loc['nombre'] : '${loc['nombre']} (inactiva)'),
                     );
                   }).toList(),
                   onChanged: (v) => setState(() => _selectedLocationId = v),
