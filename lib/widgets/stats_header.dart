@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../utils/attendance_queue.dart';
 import '../utils/dashboard_stats.dart';
+import '../utils/products.dart';
 
 /// Un indicador del panel.
 class StatTile {
@@ -23,6 +25,8 @@ class StatsHeader extends StatefulWidget {
     this.refreshToken = 0,
     this.onToolsTap,
     this.onEmployeesTap,
+    this.onProductsTap,
+    this.queue,
   });
 
   /// Solo se sustituye en pruebas.
@@ -32,14 +36,22 @@ class StatsHeader extends StatefulWidget {
   final VoidCallback? onToolsTap;
   final VoidCallback? onEmployeesTap;
 
+  /// Con [showEmployees] (admin) también muestra los productos por reabastecer.
+  final VoidCallback? onProductsTap;
+
+  /// Asistencias guardadas sin señal (solo se sustituye en pruebas).
+  final AttendanceQueue? queue;
+
   @override
   State<StatsHeader> createState() => _StatsHeaderState();
 }
 
 class _StatsHeaderState extends State<StatsHeader> {
   late final ApiService _api = widget.api ?? ApiService();
+  late final AttendanceQueue _queue = widget.queue ?? AttendanceQueue();
   List<StatTile>? _tiles;
   bool _failed = false;
+  int _pending = 0;
 
   @override
   void initState() {
@@ -53,7 +65,36 @@ class _StatsHeaderState extends State<StatsHeader> {
     if (old.refreshToken != widget.refreshToken) _load();
   }
 
+  /// Manda las asistencias guardadas sin señal; el panel se abre y se
+  /// actualiza seguido, así que es buen momento para reintentar.
+  Future<void> _sync({bool manual = false}) async {
+    try {
+      final before = await _queue.count();
+      if (before == 0) {
+        if (mounted && _pending != 0) setState(() => _pending = 0);
+        return;
+      }
+      final result = await _queue.flush(_api);
+      if (!mounted) return;
+      setState(() => _pending = result.remaining);
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (result.sent > 0 || result.rejected.isNotEmpty || manual) {
+        messenger?.showSnackBar(SnackBar(
+          duration: Duration(seconds: result.rejected.isEmpty ? 4 : 10),
+          content: Text([
+            if (result.sent > 0) 'Se enviaron ${result.sent} asistencias guardadas sin señal.',
+            if (result.rejected.isNotEmpty) 'No aceptadas: ${result.rejected.join('; ')}',
+            if (result.remaining > 0) 'Siguen ${result.remaining} pendientes (sin señal).',
+          ].join(' ')),
+        ));
+      }
+    } catch (_) {
+      // Sin almacenamiento local disponible: no hay nada que reintentar.
+    }
+  }
+
   Future<void> _load() async {
+    await _sync();
     final now = DateTime.now();
     final from = startOfDay(now).toUtc().toIso8601String();
     try {
@@ -61,6 +102,7 @@ class _StatsHeaderState extends State<StatsHeader> {
         _api.get('/attendance?startDate=${Uri.encodeQueryComponent(from)}'),
         _api.get('/tools'),
         if (widget.showEmployees) _api.get('/employees'),
+        if (widget.showEmployees) _api.get('/products'),
       ]);
       final att = attendanceToday(results[0] as List<dynamic>);
       final tools = toolStats(results[1] as List<dynamic>, now: now);
@@ -79,6 +121,14 @@ class _StatsHeaderState extends State<StatsHeader> {
             Colors.blue,
             onTap: widget.onEmployeesTap,
           ),
+        if (widget.showEmployees)
+          StatTile(
+            'Por reabastecer',
+            (results[3] as List<dynamic>).whereType<Map>().where(needsRestock).length,
+            Icons.inventory_2,
+            Colors.brown,
+            onTap: widget.onProductsTap,
+          ),
       ];
       if (mounted) {
         setState(() {
@@ -93,18 +143,41 @@ class _StatsHeaderState extends State<StatsHeader> {
 
   @override
   Widget build(BuildContext context) {
-    if (_tiles == null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: _failed
-            ? TextButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-                label: const Text('No se pudieron cargar los indicadores. Reintentar'),
-              )
-            : const LinearProgressIndicator(),
-      );
-    }
+    final pending = _pending > 0
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Card(
+              key: const Key('pending-sync'),
+              color: Colors.indigo.shade50,
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.cloud_off, color: Colors.indigo),
+                title: Text('$_pending ${_pending == 1 ? 'asistencia guardada' : 'asistencias guardadas'} sin señal'),
+                subtitle: const Text('Se envían solas al volver la conexión.'),
+                trailing: TextButton(onPressed: () => _sync(manual: true), child: const Text('Enviar')),
+              ),
+            ),
+          )
+        : null;
+    final tiles = _tiles == null ? null : _tilesView();
+    if (pending == null) return tiles ?? _loading();
+    return Column(children: [pending, tiles ?? _loading()]);
+  }
+
+  Widget _loading() {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: _failed
+          ? TextButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh),
+              label: const Text('No se pudieron cargar los indicadores. Reintentar'),
+            )
+          : const LinearProgressIndicator(),
+    );
+  }
+
+  Widget _tilesView() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Wrap(

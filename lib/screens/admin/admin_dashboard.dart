@@ -41,6 +41,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             refreshToken: _refresh,
             onToolsTap: () => _open(const ToolManagementScreen()),
             onEmployeesTap: () => _open(const EmployeeManagementScreen()),
+            onProductsTap: () => _open(const ProductInventoryScreen()),
           ),
           _grid(context),
         ],
