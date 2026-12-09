@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../utils/tools.dart';
 
 class ToolFormScreen extends StatefulWidget {
   final Map<String, dynamic>? tool;
@@ -25,6 +26,9 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
 
   // Edit mode flags
   bool get _isEditing => widget.tool != null;
+
+  /// Opciones válidas según el estado con el que llegó la herramienta.
+  late final List<String> _estadoOptions = editableEstados(widget.tool?['estado']);
 
   @override
   void initState() {
@@ -70,7 +74,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Error: ${apiErrorMessage(e)}'), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -106,16 +110,21 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
                 decoration: const InputDecoration(labelText: 'Número de Serie (Opcional)'),
               ),
               const SizedBox(height: 10),
+              // "Prestado" no se elige aquí: se registra con Asignar/Recibir para
+              // que quede quién la tiene y el historial.
               DropdownButtonFormField<String>(
+                key: const Key('tool-estado'),
                 value: _estado,
-                decoration: const InputDecoration(labelText: 'Estado'),
-                items: const [
-                  DropdownMenuItem(value: 'DISPONIBLE', child: Text('Disponible 🟢')),
-                  DropdownMenuItem(value: 'PRESTADO', child: Text('Prestado 🔴')),
-                  DropdownMenuItem(value: 'EN_REPARACION', child: Text('En Reparación 🟠')),
-                  DropdownMenuItem(value: 'BAJA', child: Text('Baja ⚫')),
-                ],
-                onChanged: (v) => setState(() => _estado = v!),
+                decoration: InputDecoration(
+                  labelText: 'Estado',
+                  helperText: _estado == 'PRESTADO'
+                      ? 'Está prestada: usa "Recibir" en la lista para liberarla.'
+                      : 'Para prestarla usa "Asignar" en la lista.',
+                ),
+                items: _estadoOptions
+                    .map((e) => DropdownMenuItem(value: e, child: Text(toolEstados[e] ?? e)))
+                    .toList(),
+                onChanged: _estado == 'PRESTADO' ? null : (v) => setState(() => _estado = v!),
               ),
               const SizedBox(height: 10),
               TextFormField(

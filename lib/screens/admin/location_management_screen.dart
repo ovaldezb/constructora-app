@@ -1,17 +1,27 @@
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../utils/locations.dart';
 
 class LocationManagementScreen extends StatefulWidget {
-  const LocationManagementScreen({super.key});
+  /// [api] solo se sustituye en pruebas.
+  const LocationManagementScreen({super.key, this.api});
+
+  final ApiService? api;
 
   @override
   State<LocationManagementScreen> createState() => _LocationManagementScreenState();
 }
 
 class _LocationManagementScreenState extends State<LocationManagementScreen> {
-  final _apiService = ApiService();
+  late final ApiService _apiService = widget.api ?? ApiService();
   List<dynamic> _locations = [];
   bool _isLoading = true;
+  bool _showInactive = false;
+
+  List<dynamic> get _visible =>
+      _showInactive ? _locations : activeLocations(_locations);
+
+  int get _inactiveCount => _locations.length - activeLocations(_locations).length;
 
   @override
   void initState() {
@@ -19,10 +29,18 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
     _fetchLocations();
   }
 
+  void _toast(String message, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: error ? Colors.red : null),
+    );
+  }
+
   Future<void> _fetchLocations() async {
     setState(() => _isLoading = true);
     try {
-      final data = await _apiService.get('/locations');
+      // Incluye las inactivas para poder reactivarlas desde aquí.
+      final data = await _apiService.get('/locations?includeInactive=true');
       if (mounted) {
         setState(() {
           _locations = data as List<dynamic>;
@@ -32,136 +50,210 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        _toast('Error: ${apiErrorMessage(e)}', error: true);
       }
     }
   }
 
   Future<void> _showLocationDialog({Map<String, dynamic>? location}) async {
     final isEditing = location != null;
+    final formKey = GlobalKey<FormState>();
     final nombreController = TextEditingController(text: location?['nombre'] ?? '');
     final ubicacionController = TextEditingController(text: location?['ubicacion'] ?? '');
     bool isActivo = location?['isActivo'] ?? true;
-    
+    bool saving = false;
+    String? error;
+
     await showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          Future<void> save() async {
+            if (saving || !formKey.currentState!.validate()) return;
+            // Evita el doble toque que creaba la misma locación dos veces.
+            setDialogState(() {
+              saving = true;
+              error = null;
+            });
+            final payload = {
+              'nombre': nombreController.text.trim(),
+              'ubicacion': ubicacionController.text.trim(),
+              if (isEditing) 'isActivo': isActivo,
+            };
+            try {
+              if (isEditing) {
+                await _apiService.put('/locations/${location['_id']}', payload);
+              } else {
+                await _apiService.post('/locations', payload);
+              }
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              _toast(isEditing ? 'Locación actualizada.' : 'Locación guardada.');
+              _fetchLocations();
+            } catch (e) {
+              setDialogState(() {
+                saving = false;
+                error = apiErrorMessage(e);
+              });
+            }
+          }
+
           return AlertDialog(
             title: Text(isEditing ? 'Editar Locación' : 'Nueva Locación'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nombreController,
-                  decoration: const InputDecoration(labelText: 'Nombre'),
-                ),
-                TextField(
-                  controller: ubicacionController,
-                  decoration: const InputDecoration(labelText: 'Ubicación / Dirección'),
-                ),
-                if (isEditing)
-                  SwitchListTile(
-                    title: const Text('Activo'),
-                    value: isActivo,
-                    onChanged: (val) => setState(() => isActivo = val),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    key: const Key('location-nombre'),
+                    controller: nombreController,
+                    decoration: const InputDecoration(labelText: 'Nombre'),
+                    validator: (v) => (v ?? '').trim().isEmpty ? 'Requerido' : null,
                   ),
-              ],
+                  TextFormField(
+                    key: const Key('location-ubicacion'),
+                    controller: ubicacionController,
+                    decoration: const InputDecoration(labelText: 'Ubicación / Dirección'),
+                    validator: (v) => (v ?? '').trim().isEmpty ? 'Requerido' : null,
+                  ),
+                  if (isEditing)
+                    SwitchListTile(
+                      title: const Text('Activa'),
+                      value: isActivo,
+                      onChanged: (val) => setDialogState(() => isActivo = val),
+                    ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                  ],
+                ],
+              ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Cancelar'),
+              ),
               ElevatedButton(
-                onPressed: () async {
-                  final payload = {
-                    'nombre': nombreController.text,
-                    'ubicacion': ubicacionController.text,
-                    'isActivo': isActivo,
-                  };
-
-                  try {
-                    if (isEditing) {
-                      await _apiService.put('/locations/${location['_id']}', payload);
-                    } else {
-                      await _apiService.post('/locations', payload);
-                    }
-                    if (context.mounted) Navigator.pop(context); // Use context.mounted for newer flutter
-                    _fetchLocations();
-                  } catch (e) {
-                    print(e);
-                  }
-                },
-                child: Text(isEditing ? 'Guardar' : 'Crear'),
+                onPressed: saving ? null : save,
+                child: saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(isEditing ? 'Guardar' : 'Crear'),
               ),
             ],
           );
-        }
+        },
       ),
     );
   }
 
-  Future<void> _deleteLocation(String id) async {
+  Future<void> _deleteLocation(Map<String, dynamic> location) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Confirmar Eliminación'),
-        content: const Text('¿Estás seguro de eliminar esta locación?'),
+        title: const Text('Eliminar locación'),
+        content: Text(
+          '¿Eliminar "${location['nombre']}"?\n\n'
+          'Si ya tiene empleados o movimientos de inventario, se desactivará para conservar ese historial.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar', style: TextStyle(color: Colors.red))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Eliminar', style: TextStyle(color: Colors.red)),
+          ),
         ],
       ),
     );
 
-    if (confirm == true) {
-      try {
-        await _apiService.delete('/locations/$id');
-        _fetchLocations();
-      } catch (e) {
-         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error al eliminar: $e')));
-        }
-      }
+    if (confirm != true) return;
+    try {
+      final response = await _apiService.delete('/locations/${location['_id']}');
+      _toast(deleteLocationMessage(response));
+      _fetchLocations();
+    } catch (e) {
+      _toast('Error al eliminar: ${apiErrorMessage(e)}', error: true);
+    }
+  }
+
+  Future<void> _reactivate(Map<String, dynamic> location) async {
+    try {
+      await _apiService.put('/locations/${location['_id']}', {'isActivo': true});
+      _toast('Locación reactivada.');
+      _fetchLocations();
+    } catch (e) {
+      _toast('Error: ${apiErrorMessage(e)}', error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final visible = _visible;
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Locaciones')),
+      appBar: AppBar(
+        title: const Text('Gestión de Locaciones'),
+        actions: [
+          if (_inactiveCount > 0)
+            TextButton.icon(
+              onPressed: () => setState(() => _showInactive = !_showInactive),
+              icon: Icon(_showInactive ? Icons.visibility_off : Icons.visibility),
+              label: Text(_showInactive ? 'Ocultar inactivas' : 'Inactivas ($_inactiveCount)'),
+            ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showLocationDialog(),
         child: const Icon(Icons.add),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _locations.length,
-              itemBuilder: (context, index) {
-                final loc = _locations[index];
-                return Card(
-                  color: (loc['isActivo'] ?? true) ? Colors.white : Colors.grey[200],
-                  child: ListTile(
-                    title: Text(
-                      loc['nombre'], 
-                      style: TextStyle(
-                        color: (loc['isActivo'] ?? true) ? Colors.black : Colors.grey,
-                        decoration: (loc['isActivo'] ?? true) ? null : TextDecoration.lineThrough
-                      )
-                    ),
-                    subtitle: Text(loc['ubicacion']),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!(loc['isActivo'] ?? true))
-                           const Text('Inactivo', style: TextStyle(color: Colors.red, fontSize: 12)),
-                        IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => _showLocationDialog(location: loc)),
-                        IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => _deleteLocation(loc['_id'])),
-                      ],
-                    ),
+          : visible.isEmpty
+              ? const Center(child: Text('No hay locaciones.'))
+              : RefreshIndicator(
+                  onRefresh: _fetchLocations,
+                  child: ListView.builder(
+                    itemCount: visible.length,
+                    itemBuilder: (context, index) {
+                      final loc = visible[index] as Map<String, dynamic>;
+                      final active = isActiveLocation(loc);
+                      return Card(
+                        color: active ? Colors.white : Colors.grey[200],
+                        child: ListTile(
+                          title: Text(
+                            loc['nombre'] ?? '',
+                            style: TextStyle(
+                              color: active ? Colors.black : Colors.grey,
+                              decoration: active ? null : TextDecoration.lineThrough,
+                            ),
+                          ),
+                          subtitle: Text(loc['ubicacion'] ?? ''),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Editar',
+                                icon: const Icon(Icons.edit, color: Colors.blue),
+                                onPressed: () => _showLocationDialog(location: loc),
+                              ),
+                              if (active)
+                                IconButton(
+                                  tooltip: 'Eliminar',
+                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  onPressed: () => _deleteLocation(loc),
+                                )
+                              else
+                                IconButton(
+                                  tooltip: 'Reactivar',
+                                  icon: const Icon(Icons.restore, color: Colors.green),
+                                  onPressed: () => _reactivate(loc),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
+                ),
     );
   }
 }
