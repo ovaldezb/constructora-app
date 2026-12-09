@@ -158,4 +158,37 @@ void main() {
       expect(find.textContaining('usa "Recibir"'), findsOneWidget);
     });
   });
+
+  group('búsqueda y filtros de herramientas', () {
+    testWidgets('filtra por texto y por estado', (tester) async {
+      final backend = FakeBackend({
+        'GET /tools': (_) => FakeBackend.json([
+              {'_id': 't1', 'descripcion': 'Taladro', 'tipo': 'Eléctrica', 'estado': 'PRESTADO', 'isActivo': true,
+                'currentHolder': juan, 'fechaDevolucionEstimada': '2020-01-01T00:00:00.000Z'},
+              {'_id': 't2', 'descripcion': 'Pulidora', 'tipo': 'Eléctrica', 'estado': 'DISPONIBLE', 'isActivo': true},
+              {'_id': 't3', 'descripcion': 'Carretilla', 'tipo': 'Obra', 'estado': 'DISPONIBLE', 'isActivo': true},
+            ]),
+        'GET /employees': (_) => FakeBackend.json([juan]),
+      });
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(MaterialApp(home: ToolManagementScreen(api: backend.api)));
+      await tester.pumpAndSettle();
+      expect(find.text('Vencidas (1)'), findsOneWidget);
+
+      // Busca por responsable, sin acentos.
+      await tester.enterText(find.byType(TextField).first, 'perez');
+      await tester.pumpAndSettle();
+      expect(find.text('Taladro'), findsOneWidget);
+      expect(find.text('Pulidora'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).first, '');
+      await tester.tap(find.text('Disponibles (2)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Taladro'), findsNothing);
+      expect(find.text('Pulidora'), findsOneWidget);
+      expect(find.text('Carretilla'), findsOneWidget);
+    });
+  });
 }

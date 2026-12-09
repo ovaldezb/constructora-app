@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:gal/gal.dart';
 import '../../services/api_service.dart';
+import '../../widgets/searchable_list.dart';
 import 'vehicle_form_screen.dart';
 import 'vehicle_movement_screen.dart';
 import 'vehicle_history_screen.dart';
@@ -29,7 +30,7 @@ class _VehicleManagementScreenState extends State<VehicleManagementScreen> {
   }
 
   Future<void> _fetchVehicles() async {
-    setState(() => _isLoading = true);
+    setState(() => _isLoading = _vehicles.isEmpty);
     try {
       final data = await _apiService.get('/vehicles');
       if (mounted) {
@@ -198,10 +199,13 @@ class _VehicleManagementScreenState extends State<VehicleManagementScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _vehicles.length,
-              itemBuilder: (context, index) {
-                final vehicle = _vehicles[index];
+          : SearchableList(
+              items: _vehicles,
+              hintText: 'Buscar por modelo, placas o VIN',
+              emptyText: 'No hay vehículos registrados.',
+              searchFields: (v) => [v['modelo'], v['modelyear'], v['placas'], v['vin']],
+              onRefresh: _fetchVehicles,
+              itemBuilder: (context, vehicle) {
                 final isActive = vehicle['isActivo'] ?? true;
                 
                 return Card(

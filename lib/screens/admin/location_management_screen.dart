@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../utils/locations.dart';
+import '../../widgets/searchable_list.dart';
 
 class LocationManagementScreen extends StatefulWidget {
   /// [api] solo se sustituye en pruebas.
@@ -37,7 +38,7 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
   }
 
   Future<void> _fetchLocations() async {
-    setState(() => _isLoading = true);
+    setState(() => _isLoading = _locations.isEmpty);
     try {
       // Incluye las inactivas para poder reactivarlas desde aquí.
       final data = await _apiService.get('/locations?includeInactive=true');
@@ -207,14 +208,14 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : visible.isEmpty
-              ? const Center(child: Text('No hay locaciones.'))
-              : RefreshIndicator(
+          : SearchableList(
+                  items: visible,
+                  hintText: 'Buscar por nombre o ubicación',
+                  emptyText: 'No hay locaciones.',
+                  searchFields: (l) => [l['nombre'], l['ubicacion']],
                   onRefresh: _fetchLocations,
-                  child: ListView.builder(
-                    itemCount: visible.length,
-                    itemBuilder: (context, index) {
-                      final loc = visible[index] as Map<String, dynamic>;
+                  itemBuilder: (context, item) {
+                      final loc = item as Map<String, dynamic>;
                       final active = isActiveLocation(loc);
                       return Card(
                         color: active ? Colors.white : Colors.grey[200],
@@ -251,8 +252,7 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
                           ),
                         ),
                       );
-                    },
-                  ),
+                  },
                 ),
     );
   }

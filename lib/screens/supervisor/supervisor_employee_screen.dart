@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
+import '../../widgets/searchable_list.dart';
 import '../../services/auth_service.dart';
 import 'package:provider/provider.dart';
 import '../admin/employee_form_screen.dart';
@@ -32,7 +33,7 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
   }
 
   Future<void> _fetchEmployees() async {
-    setState(() => _isLoading = true);
+    setState(() => _isLoading = _employees.isEmpty);
     try {
       final data = await _apiService.get('/employees');
       if (mounted) {
@@ -453,10 +454,13 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _employees.length,
-              itemBuilder: (context, index) {
-                final emp = _employees[index];
+          : SearchableList(
+              items: _employees,
+              hintText: 'Buscar por nombre o puesto',
+              emptyText: 'No hay empleados registrados.',
+              searchFields: (e) => [e['nombre'], e['apellidoPaterno'], e['apellidoMaterno'], e['puesto'], e['tipoEmpleado'], e['especialidad'], e['idLocacion'] is Map ? e['idLocacion']['nombre'] : null],
+              onRefresh: _fetchEmployees,
+              itemBuilder: (context, emp) {
                 final isSelf = false; // Add logic if needed
                 return Card(
                   child: ListTile(
