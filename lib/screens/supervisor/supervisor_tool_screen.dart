@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
 import 'qr_scanner_screen.dart';
+import '../admin/tool_holders_screen.dart';
 
 class SupervisorToolScreen extends StatefulWidget {
   const SupervisorToolScreen({super.key});
@@ -301,10 +302,34 @@ class _SupervisorToolScreenState extends State<SupervisorToolScreen> {
     );
   }
 
+  Future<void> _openHolders() async {
+    try {
+      final tools = await _apiService.get('/tools');
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ToolHoldersScreen(tools: tools is List ? tools : const [])),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${apiErrorMessage(e)}')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Herramientas')),
+      appBar: AppBar(
+        title: const Text('Gestión de Herramientas'),
+        actions: [
+          IconButton(
+            tooltip: '¿Quién tiene qué?',
+            icon: const Icon(Icons.groups),
+            onPressed: _openHolders,
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(

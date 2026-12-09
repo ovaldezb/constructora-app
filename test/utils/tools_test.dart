@@ -49,4 +49,21 @@ void main() {
     expect(matchesToolFilter(vencida, 'DISPONIBLE', now: now), isFalse);
     expect(matchesToolFilter({}, 'DISPONIBLE', now: now), isTrue);
   });
+
+  test('¿quién tiene qué?: prestadas por persona, primero quien tiene vencidas', () {
+    final now = DateTime.utc(2026, 12, 9);
+    final juan = {'_id': 'j', 'nombre': 'Juan', 'apellidoPaterno': 'Pérez'};
+    final ana = {'_id': 'a', 'nombre': 'Ana', 'apellidoPaterno': 'Ruiz'};
+    final groups = toolsByHolder([
+      {'descripcion': 'Taladro', 'estado': 'PRESTADO', 'currentHolder': juan, 'fechaDevolucionEstimada': '2026-12-20T00:00:00.000Z'},
+      {'descripcion': 'Pulidora', 'estado': 'PRESTADO', 'currentHolder': juan},
+      {'descripcion': 'Esmeril', 'estado': 'PRESTADO', 'currentHolder': ana, 'fechaDevolucionEstimada': '2026-12-01T00:00:00.000Z'},
+      {'descripcion': 'Sierra', 'estado': 'DISPONIBLE'},
+      {'descripcion': 'Sin responsable', 'estado': 'PRESTADO'},
+    ], now: now);
+
+    expect(groups.map((g) => personName(g.holder)), ['Ana Ruiz', 'Juan Pérez']);
+    expect(groups.first.overdue(now: now), 1);
+    expect(groups.last.tools.map((t) => t['descripcion']), ['Taladro', 'Pulidora']);
+  });
 }
