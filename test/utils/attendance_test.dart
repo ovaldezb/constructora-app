@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvirex/utils/attendance.dart';
 import 'package:luvirex/utils/attendance_queue.dart';
@@ -122,6 +123,26 @@ void main() {
       final s = AttendanceSession(api: b.api, employees: employees, locate: () async => null);
       expect((await s.process('employee/$id1', AttendanceMode.auto, now: at)).status, ScanStatus.registered);
       expect(jsonDecode(b.calls('POST', '/attendance').single.body).containsKey('gps'), isFalse);
+    });
+
+    test('si el GPS tarda más de 3 s no frena el registro', () {
+      fakeAsync((async) {
+        final b = FakeBackend({
+          'GET /attendance': (_) => FakeBackend.json([]),
+          'POST /attendance': (req) => FakeBackend.json(jsonDecode(req.body), 201),
+        });
+        final s = AttendanceSession(
+          api: b.api,
+          employees: employees,
+          locate: () => Future.delayed(const Duration(seconds: 30), () => const GpsFix(1, 1)),
+        );
+        ScanResult? r;
+        s.process('employee/$id1', AttendanceMode.auto, now: at).then((v) => r = v);
+        async.elapse(const Duration(seconds: 4));
+        expect(r?.status, ScanStatus.registered);
+        expect(jsonDecode(b.calls('POST', '/attendance').single.body).containsKey('gps'), isFalse);
+        async.elapse(const Duration(seconds: 30));
+      });
     });
 
     test('sin señal guarda en la cola, decide Entrada/Salida con ella y luego la envía', () async {

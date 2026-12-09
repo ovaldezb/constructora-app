@@ -171,7 +171,9 @@ class AttendanceSession {
     final l = locate;
     if (l == null) return null;
     try {
-      return await l().timeout(const Duration(seconds: 10));
+      // No frena la ráfaga: si el GPS tarda, este registro va sin ubicación y el
+      // siguiente ya usa la lectura que quedó en caché.
+      return await l().timeout(const Duration(seconds: 3));
     } catch (_) {
       return null;
     }
