@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>La cámara se usa para leer los códigos QR de empleados y herramientas.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>La ubicación se guarda con la asistencia para confirmar que se registró en la obra.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Para elegir fotos de empleados, herramientas y vehículos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Para guardar los códigos QR en la galería.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

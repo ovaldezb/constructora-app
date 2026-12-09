@@ -4,6 +4,7 @@ import '../../services/auth_service.dart';
 import '../../services/api_service.dart';
 import '../../widgets/searchable_list.dart';
 import '../../utils/locations.dart';
+import '../../utils/products.dart';
 import 'product_form_screen.dart';
 
 class ProductInventoryScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class ProductInventoryScreen extends StatefulWidget {
 class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
   final _apiService = ApiService();
   List<dynamic> _products = [];
+  bool _onlyRestock = false;
   List<dynamic> _locations = [];
   bool _isLoading = true;
 
@@ -305,7 +307,15 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SearchableList(
-              items: _products,
+              items: _onlyRestock ? _products.whereType<Map>().where(needsRestock).toList() : _products,
+              filters: FilterChipsBar<bool>(
+                options: {
+                  false: 'Todos (${_products.length})',
+                  true: 'Por reabastecer (${_products.whereType<Map>().where(needsRestock).length})',
+                },
+                selected: _onlyRestock,
+                onSelected: (v) => setState(() => _onlyRestock = v),
+              ),
               hintText: 'Buscar producto',
               emptyText: 'No hay productos registrados.',
               searchFields: (p) => [p['nombre'], p['descripcion'], p['unidad']],
@@ -315,11 +325,19 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: Colors.purple.withOpacity(0.1),
-                      child: const Icon(Icons.inventory_2, color: Colors.purple),
+                      backgroundColor: (needsRestock(product) ? Colors.red : Colors.purple).withValues(alpha: 0.1),
+                      child: Icon(needsRestock(product) ? Icons.warning_amber : Icons.inventory_2,
+                          color: needsRestock(product) ? Colors.red : Colors.purple),
                     ),
                     title: Text(product['nombre'], style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('Stock: ${product['cantidad']} ${product['unidad']}'),
+                    subtitle: Text.rich(TextSpan(children: [
+                      TextSpan(text: 'Stock: ${product['cantidad']} ${product['unidad']}'),
+                      if (stockMinimo(product) > 0) TextSpan(text: ' · mínimo ${stockMinimo(product)}'),
+                      if (needsRestock(product))
+                        const TextSpan(
+                            text: '\nReabastecer',
+                            style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                    ])),
                     onTap: () => _registerMovement(product),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) async {

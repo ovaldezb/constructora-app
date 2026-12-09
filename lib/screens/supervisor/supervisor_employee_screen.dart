@@ -12,6 +12,7 @@ import '../../services/auth_service.dart';
 import 'package:provider/provider.dart';
 import '../admin/employee_form_screen.dart';
 import 'attendance_scan_screen.dart';
+import '../../widgets/employee_status.dart';
 
 class SupervisorEmployeeScreen extends StatefulWidget {
   const SupervisorEmployeeScreen({super.key});
@@ -45,31 +46,6 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-      }
-    }
-  }
-
-  Future<void> _deleteEmployee(String id) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirmar Eliminación'),
-        content: const Text('¿Estás seguro de eliminar este empleado?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar', style: TextStyle(color: Colors.red))),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      try {
-        await _apiService.delete('/employees/$id');
-        _fetchEmployees();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error al eliminar: $e')));
-        }
       }
     }
   }
@@ -277,7 +253,6 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
               searchFields: (e) => [e['nombre'], e['apellidoPaterno'], e['apellidoMaterno'], e['puesto'], e['tipoEmpleado'], e['especialidad'], e['idLocacion'] is Map ? e['idLocacion']['nombre'] : null],
               onRefresh: _fetchEmployees,
               itemBuilder: (context, emp) {
-                final isSelf = false; // Add logic if needed
                 return Card(
                   child: ListTile(
                     title: Text('${emp['nombre']} ${emp['apellidoPaterno']}'),
@@ -308,10 +283,22 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
                           icon: const Icon(Icons.history, color: Colors.teal),
                           onPressed: () => _showHistoryDialog(emp),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => _deleteEmployee(emp['_id']),
-                        ),
+                        // El supervisor solo da de baja; reactivar es del administrador.
+                        if (emp['isActivo'] ?? true)
+                          IconButton(
+                            tooltip: 'Dar de baja',
+                            icon: const Icon(Icons.person_off, color: Colors.red),
+                            onPressed: () async {
+                              if (await setEmployeeActive(context, _apiService, emp, active: false)) {
+                                _fetchEmployees();
+                              }
+                            },
+                          )
+                        else
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            child: Text('Baja', style: TextStyle(color: Colors.red, fontSize: 12)),
+                          ),
                       ],
                     ),
                   ),

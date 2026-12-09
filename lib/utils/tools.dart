@@ -70,3 +70,46 @@ bool matchesToolFilter(Map<String, dynamic> tool, String filter, {DateTime? now}
       return (tool['estado'] ?? 'DISPONIBLE') == filter;
   }
 }
+
+/// Herramientas prestadas a una persona.
+class HolderTools {
+  HolderTools(this.holder, this.tools);
+
+  /// Empleado (poblado) que las tiene.
+  final Map holder;
+  final List<Map<String, dynamic>> tools;
+
+  int overdue({DateTime? now}) => tools.where((t) => isOverdueTool(t, now: now)).length;
+}
+
+/// "¿Quién tiene qué?": las prestadas agrupadas por responsable, primero quien
+/// tiene más vencidas y luego quien tiene más herramientas.
+List<HolderTools> toolsByHolder(List<dynamic> tools, {DateTime? now}) {
+  final groups = <String, HolderTools>{};
+  for (final raw in tools.whereType<Map>()) {
+    final tool = Map<String, dynamic>.from(raw);
+    if (tool['estado'] != 'PRESTADO') continue;
+    final id = holderId(tool);
+    if (id == null) continue;
+    final holder = tool['currentHolder'] is Map ? tool['currentHolder'] as Map : {'_id': id};
+    groups.putIfAbsent(id, () => HolderTools(holder, [])).tools.add(tool);
+  }
+  final list = groups.values.toList()
+    ..sort((a, b) {
+      final byOverdue = b.overdue(now: now).compareTo(a.overdue(now: now));
+      if (byOverdue != 0) return byOverdue;
+      final byCount = b.tools.length.compareTo(a.tools.length);
+      return byCount != 0 ? byCount : personName(a.holder).compareTo(personName(b.holder));
+    });
+  for (final g in list) {
+    // Dentro de cada persona: vencidas primero, luego por fecha de devolución.
+    g.tools.sort((a, b) {
+      final ov = (isOverdueTool(b, now: now) ? 1 : 0) - (isOverdueTool(a, now: now) ? 1 : 0);
+      if (ov != 0) return ov;
+      final da = DateTime.tryParse(a['fechaDevolucionEstimada'] ?? '') ?? DateTime(9999);
+      final db = DateTime.tryParse(b['fechaDevolucionEstimada'] ?? '') ?? DateTime(9999);
+      return da.compareTo(db);
+    });
+  }
+  return list;
+}

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../utils/location.dart';
 import '../../utils/locations.dart';
 import '../../widgets/searchable_list.dart';
 
 class LocationManagementScreen extends StatefulWidget {
   /// [api] solo se sustituye en pruebas.
-  const LocationManagementScreen({super.key, this.api});
+  const LocationManagementScreen({super.key, this.api, this.locator});
 
   final ApiService? api;
+
+  /// GPS del teléfono para fijar el punto de la obra (se sustituye en pruebas).
+  final Locator? locator;
 
   @override
   State<LocationManagementScreen> createState() => _LocationManagementScreenState();
@@ -64,6 +68,14 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
     bool isActivo = location?['isActivo'] ?? true;
     bool saving = false;
     String? error;
+    // Punto de la obra para validar la asistencia por GPS.
+    final hadCoords = location?['coordenadas'] is Map;
+    Map<String, dynamic>? coords =
+        hadCoords ? Map<String, dynamic>.from(location!['coordenadas'] as Map) : null;
+    final hadRadius = location?['radioMetros'] is num;
+    final radioController = TextEditingController(text: hadRadius ? '${location!['radioMetros']}' : '');
+    bool locating = false;
+    String? gpsNote;
 
     await showDialog(
       context: context,
@@ -76,10 +88,19 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
               saving = true;
               error = null;
             });
+            final radio = int.tryParse(radioController.text.trim());
             final payload = {
               'nombre': nombreController.text.trim(),
               'ubicacion': ubicacionController.text.trim(),
               if (isEditing) 'isActivo': isActivo,
+              if (coords != null)
+                'coordenadas': {'lat': coords!['lat'], 'lng': coords!['lng']}
+              else if (hadCoords)
+                'coordenadas': null,
+              if (radio != null)
+                'radioMetros': radio
+              else if (hadRadius)
+                'radioMetros': null,
             };
             try {
               if (isEditing) {
@@ -98,11 +119,30 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
             }
           }
 
+          Future<void> useHere() async {
+            setDialogState(() {
+              locating = true;
+              gpsNote = null;
+            });
+            final device = widget.locator == null ? DeviceLocator(maxAge: Duration.zero) : null;
+            final fix = await (widget.locator ?? device!.call)();
+            setDialogState(() {
+              locating = false;
+              if (fix != null) {
+                coords = {'lat': fix.lat, 'lng': fix.lng};
+                gpsNote = fix.precision != null ? 'Precisión ±${fix.precision!.round()} m' : null;
+              } else {
+                gpsNote = device?.problem ?? 'No se pudo obtener la ubicación.';
+              }
+            });
+          }
+
           return AlertDialog(
             title: Text(isEditing ? 'Editar Locación' : 'Nueva Locación'),
             content: Form(
               key: formKey,
-              child: Column(
+              child: SingleChildScrollView(
+               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextFormField(
@@ -123,12 +163,65 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
                       value: isActivo,
                       onChanged: (val) => setDialogState(() => isActivo = val),
                     ),
+                  const SizedBox(height: 12),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Punto GPS de la obra (opcional)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  const Text('Sirve para avisar si la asistencia se registra lejos de la obra. '
+                      'Fíjalo estando en la obra.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          coords == null
+                              ? 'Sin punto GPS'
+                              : '${(coords!['lat'] as num).toStringAsFixed(5)}, ${(coords!['lng'] as num).toStringAsFixed(5)}',
+                          key: const Key('location-coords'),
+                        ),
+                      ),
+                      if (coords != null)
+                        IconButton(
+                          tooltip: 'Quitar punto GPS',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setDialogState(() => coords = null),
+                        ),
+                    ],
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('location-use-gps'),
+                    onPressed: locating ? null : useHere,
+                    icon: locating
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.my_location),
+                    label: const Text('Usar mi ubicación actual'),
+                  ),
+                  if (gpsNote != null)
+                    Text(gpsNote!, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  TextFormField(
+                    key: const Key('location-radio'),
+                    controller: radioController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Radio de la obra (metros)',
+                      hintText: '300 si se deja vacío',
+                    ),
+                    validator: (v) {
+                      final t = (v ?? '').trim();
+                      if (t.isEmpty) return null;
+                      final n = int.tryParse(t);
+                      return n == null || n < 20 || n > 5000 ? 'Entre 20 y 5000' : null;
+                    },
+                  ),
                   if (error != null) ...[
                     const SizedBox(height: 8),
                     Text(error!, style: const TextStyle(color: Colors.red)),
                   ],
                 ],
               ),
+             ),
             ),
             actions: [
               TextButton(
@@ -227,7 +320,10 @@ class _LocationManagementScreenState extends State<LocationManagementScreen> {
                               decoration: active ? null : TextDecoration.lineThrough,
                             ),
                           ),
-                          subtitle: Text(loc['ubicacion'] ?? ''),
+                          subtitle: Text([
+                            loc['ubicacion'] ?? '',
+                            if (loc['coordenadas'] is Map) '📍 GPS · radio ${loc['radioMetros'] ?? 300} m',
+                          ].join('\n')),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

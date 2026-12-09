@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../utils/tools.dart';
 import '../../widgets/searchable_list.dart';
 import 'tool_form_screen.dart';
+import 'tool_holders_screen.dart';
 import 'tool_movement_dialog.dart';
 
 class ToolManagementScreen extends StatefulWidget {
@@ -301,7 +302,19 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Herramientas')),
+      appBar: AppBar(
+        title: const Text('Gestión de Herramientas'),
+        actions: [
+          IconButton(
+            tooltip: '¿Quién tiene qué?',
+            icon: const Icon(Icons.groups),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => ToolHoldersScreen(tools: _tools)),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           await Navigator.push(

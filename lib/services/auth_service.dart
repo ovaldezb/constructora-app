@@ -76,6 +76,9 @@ class AuthService with ChangeNotifier {
   bool get isNewPasswordRequired => _isNewPasswordRequired;
   String? get lastError => _lastError;
   String? get token => _session?.getIdToken().getJwtToken();
+
+  /// `sub` de Cognito del usuario con sesión (quién registra la asistencia).
+  String get userSub => (_session?.getIdToken().payload['sub'] ?? '').toString();
   String get userProfile => _userProfile;
   String get rememberedEmail => _rememberedEmail;
   bool get rememberMe => _rememberMe;

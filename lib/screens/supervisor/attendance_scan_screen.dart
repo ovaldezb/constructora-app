@@ -4,28 +4,45 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../utils/attendance.dart';
+import '../../utils/attendance_queue.dart';
+import '../../utils/location.dart';
 import '../../utils/tools.dart';
 
 /// Pase de lista en ráfaga: la cámara queda abierta y cada QR de empleado se
 /// registra al momento. Devuelve cuántos registros se hicieron.
 class AttendanceScanScreen extends StatefulWidget {
-  const AttendanceScanScreen({super.key, required this.employees, this.api, this.scanner});
+  const AttendanceScanScreen(
+      {super.key, required this.employees, this.api, this.scanner, this.queue, this.locator});
 
   final List<dynamic> employees;
 
   /// Solo se sustituyen en pruebas ([scanner] reemplaza la cámara).
   final ApiService? api;
   final Widget? scanner;
+  final AttendanceQueue? queue;
+  final Locator? locator;
 
   @override
   State<AttendanceScanScreen> createState() => _AttendanceScanScreenState();
 }
 
 class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
-  late final AttendanceSession _session =
-      AttendanceSession(api: widget.api ?? ApiService(), employees: widget.employees);
+  late final ApiService _api = widget.api ?? ApiService();
+  late final AttendanceQueue _queue = widget.queue ?? AttendanceQueue();
+  late final DeviceLocator? _device = widget.locator == null ? DeviceLocator() : null;
+  late final AttendanceSession _session = AttendanceSession(
+    api: _api,
+    employees: widget.employees,
+    queue: _queue,
+    locate: widget.locator ?? _device!.call,
+    supervisorId: AuthService.instance?.userSub ?? '',
+  );
   MobileScannerController? _controller;
+  Timer? _syncTimer;
+  int _pending = 0;
+  bool _syncing = false;
   final _time = DateFormat('HH:mm');
 
   AttendanceMode _mode = AttendanceMode.auto;
@@ -43,10 +60,60 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
     if (widget.scanner == null) {
       _controller = MobileScannerController(detectionSpeed: DetectionSpeed.normal);
     }
+    _prepareOffline();
+    // Pide el permiso de ubicación desde el inicio, no a media ráfaga.
+    _device?.call();
+    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) => _sync(quiet: true));
+  }
+
+  /// Guarda la lista de empleados (o la recupera si se abrió sin señal) y
+  /// envía lo que haya quedado pendiente.
+  Future<void> _prepareOffline() async {
+    if (widget.employees.isNotEmpty) {
+      await _queue.cacheEmployees(widget.employees);
+    } else {
+      _session.addKnownEmployees(await _queue.cachedEmployees());
+    }
+    await _sync(quiet: true);
+  }
+
+  /// Envía los registros guardados sin señal.
+  Future<void> _sync({bool quiet = false}) async {
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      final before = await _queue.count();
+      final result = before == 0 ? const FlushResult() : await _queue.flush(_api);
+      if (!mounted) return;
+      setState(() => _pending = result.remaining);
+      if (result.rejected.isNotEmpty) {
+        _showRejected(result.rejected);
+      } else if (!quiet && before > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(result.remaining == 0
+              ? 'Se enviaron ${result.sent} registros pendientes.'
+              : 'Sigue sin señal: quedan ${result.remaining} por enviar.'),
+        ));
+      }
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  void _showRejected(List<String> rejected) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Registros no aceptados'),
+        content: Text('El servidor rechazó estos registros guardados sin señal:\n\n${rejected.join('\n')}'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendido'))],
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _syncTimer?.cancel();
     _clearTimer?.cancel();
     _controller?.dispose();
     super.dispose();
@@ -73,6 +140,13 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
     setState(() => _busy = true);
     final result = await _session.process(raw, _mode);
     if (!mounted) return;
+    if (result.status == ScanStatus.queued) {
+      _pending = await _queue.count();
+      if (!mounted) return;
+    } else if (result.status == ScanStatus.registered && _pending > 0) {
+      // Volvió la señal: aprovecha para mandar lo pendiente.
+      unawaited(_sync());
+    }
 
     if (result.ok) {
       HapticFeedback.mediumImpact();
@@ -162,6 +236,21 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
               style: const TextStyle(fontSize: 12, color: Colors.black54),
             ),
             const SizedBox(height: 8),
+            if (_pending > 0)
+              MaterialBanner(
+                key: const Key('pending-banner'),
+                backgroundColor: Colors.indigo.shade50,
+                leading: const Icon(Icons.cloud_off, color: Colors.indigo),
+                content: Text('$_pending ${_pending == 1 ? 'registro guardado' : 'registros guardados'} sin señal. '
+                    'Se envían solos al volver la conexión.'),
+                actions: [TextButton(onPressed: _syncing ? null : _sync, child: const Text('Enviar ahora'))],
+              ),
+            if (_device?.problem != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text('${_device!.problem} La asistencia se registra sin ubicación.',
+                    style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
+              ),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -197,10 +286,17 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
     final name = personName(r.employee);
     final (Color color, IconData icon, String title, String detail) = switch (r.status) {
       ScanStatus.registered => (
-          r.type == 'ENTRADA' ? Colors.green : Colors.orange,
-          r.type == 'ENTRADA' ? Icons.login : Icons.logout,
+          r.outsideSite ? Colors.deepOrange : (r.type == 'ENTRADA' ? Colors.green : Colors.orange),
+          r.outsideSite ? Icons.wrong_location : (r.type == 'ENTRADA' ? Icons.login : Icons.logout),
           name,
-          '${r.type == 'ENTRADA' ? 'Entrada' : 'Salida'} registrada ${_time.format(r.time!)} ✓',
+          '${r.type == 'ENTRADA' ? 'Entrada' : 'Salida'} registrada ${_time.format(r.time!)} ✓'
+              '${r.outsideSite ? '\n⚠ Fuera de la obra${r.distance != null ? ' (${r.distance} m)' : ''}' : ''}',
+        ),
+      ScanStatus.queued => (
+          Colors.indigo,
+          Icons.cloud_off,
+          name,
+          '${r.type == 'ENTRADA' ? 'Entrada' : 'Salida'} ${_time.format(r.time!)} guardada sin señal; se enviará sola.',
         ),
       ScanStatus.duplicate => (
           Colors.blueGrey,
@@ -247,8 +343,17 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
                       final entrada = r.type == 'ENTRADA';
                       return ListTile(
                         dense: true,
-                        leading: Icon(entrada ? Icons.login : Icons.logout,
-                            color: entrada ? Colors.green : Colors.orange),
+                        leading: Icon(
+                            r.status == ScanStatus.queued
+                                ? Icons.cloud_off
+                                : r.outsideSite
+                                    ? Icons.wrong_location
+                                    : (entrada ? Icons.login : Icons.logout),
+                            color: r.status == ScanStatus.queued
+                                ? Colors.indigo
+                                : r.outsideSite
+                                    ? Colors.deepOrange
+                                    : (entrada ? Colors.green : Colors.orange)),
                         title: Text(personName(r.employee)),
                         trailing: Text('${entrada ? 'Entrada' : 'Salida'} ${_time.format(r.time!)}'),
                       );
