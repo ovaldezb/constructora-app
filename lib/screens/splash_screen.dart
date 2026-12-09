@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config.dart';
 import '../theme/app_colors.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -225,7 +226,7 @@ class _SplashScreenState extends State<SplashScreen>
                     Opacity(
                       opacity: _subtitleOpacity.value,
                       child: Text(
-                        'v0.0.1',
+                        'v$appVersion',
                         style: TextStyle(
                           color: Colors.white.withAlpha(77),
                           fontSize: 11,
