@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sin INTERNET aquí el APK de release no tenía red: solo lo declaraba el manifiesto de debug. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ubicación al pasar lista y al fijar el punto de la obra. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application
         android:label="LuViRex"
         android:name="${applicationName}"
