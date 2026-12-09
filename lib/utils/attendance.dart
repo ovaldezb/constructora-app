@@ -1,7 +1,10 @@
 // Pase de lista por QR: decide Entrada/Salida y evita registros duplicados.
 
 import '../services/api_service.dart';
+import 'attendance_queue.dart';
 import 'dashboard_stats.dart';
+import 'location.dart';
+import 'tools.dart' show personName;
 
 /// Cómo se elige el tipo de registro al escanear.
 enum AttendanceMode { auto, entrada, salida }
@@ -32,10 +35,21 @@ String nextAttendanceType(Map? lastToday, AttendanceMode mode) {
   }
 }
 
-enum ScanStatus { registered, duplicate, invalidQr, unknownEmployee, inactiveEmployee, error }
+enum ScanStatus {
+  registered,
+
+  /// Sin señal: quedó guardado en el teléfono y se enviará después.
+  queued,
+  duplicate,
+  invalidQr,
+  unknownEmployee,
+  inactiveEmployee,
+  error,
+}
 
 class ScanResult {
-  const ScanResult(this.status, {this.employee, this.type, this.time, this.message});
+  const ScanResult(this.status,
+      {this.employee, this.type, this.time, this.message, this.outsideSite = false, this.distance});
 
   final ScanStatus status;
   final Map? employee;
@@ -45,7 +59,13 @@ class ScanResult {
   final DateTime? time;
   final String? message;
 
-  bool get ok => status == ScanStatus.registered;
+  /// El servidor comparó el GPS con la obra y quedó fuera del radio.
+  final bool outsideSite;
+
+  /// Metros a la obra, si se pudo calcular.
+  final int? distance;
+
+  bool get ok => status == ScanStatus.registered || status == ScanStatus.queued;
 }
 
 /// Sesión de pase de lista: procesa cada QR leído contra el API.
@@ -53,15 +73,33 @@ class AttendanceSession {
   AttendanceSession({
     required this.api,
     required List<dynamic> employees,
-    this.supervisorId = 'SUPERVISOR_DEV_USER',
-  }) : _employees = {
+    this.supervisorId = '',
+    AttendanceQueue? queue,
+    this.locate,
+  })  : queue = queue ?? AttendanceQueue(),
+        _employees = {
           for (final e in employees)
             if (e is Map && e['_id'] is String) e['_id'] as String: e,
         };
 
   final ApiService api;
+
+  /// Solo lo usa un backend sin authorizer: el real toma al usuario del token.
   final String supervisorId;
+
+  /// Asistencias que no se pudieron enviar.
+  final AttendanceQueue queue;
+
+  /// Ubicación del teléfono (opcional).
+  final Locator? locate;
   final Map<String, Map> _employees;
+
+  /// Agrega empleados conocidos (p. ej. la lista guardada si se abrió sin señal).
+  void addKnownEmployees(List<dynamic> employees) {
+    for (final e in employees) {
+      if (e is Map && e['_id'] is String) _employees.putIfAbsent(e['_id'] as String, () => e);
+    }
+  }
 
   /// Última marca registrada en esta sesión, por empleado.
   final Map<String, Map> _lastBySession = {};
@@ -94,20 +132,48 @@ class AttendanceSession {
       }
 
       final type = nextAttendanceType(last, mode);
-      final record = {
+      final gps = await _gps();
+      final record = <String, dynamic>{
         'employeeId': id,
         'type': type,
-        'supervisorId': supervisorId,
+        if (supervisorId.isNotEmpty) 'supervisorId': supervisorId,
         // En UTC: sin zona, el backend la interpreta como UTC y queda corrida.
         'timestamp': at.toUtc().toIso8601String(),
+        // Si se reintenta (cola sin señal) el backend no lo duplica.
+        'clientId': newClientId(),
+        if (gps != null) 'gps': gps.toJson(),
       };
-      await api.post('/attendance', record);
+
+      ScanResult result;
+      try {
+        final saved = await api.post('/attendance', record);
+        final distance = saved is Map && saved['distanciaMetros'] is num ? (saved['distanciaMetros'] as num).round() : null;
+        result = ScanResult(ScanStatus.registered,
+            employee: employee,
+            type: type,
+            time: at,
+            outsideSite: saved is Map && saved['fueraDeObra'] == true,
+            distance: distance);
+      } catch (e) {
+        if (!isRetryable(e)) rethrow;
+        await queue.add(record, nombre: personName(employee));
+        result = ScanResult(ScanStatus.queued, employee: employee, type: type, time: at);
+      }
       _lastBySession[id] = record;
-      final result = ScanResult(ScanStatus.registered, employee: employee, type: type, time: at);
       registered.insert(0, result);
       return result;
     } catch (e) {
       return ScanResult(ScanStatus.error, message: apiErrorMessage(e));
+    }
+  }
+
+  Future<GpsFix?> _gps() async {
+    final l = locate;
+    if (l == null) return null;
+    try {
+      return await l().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return null;
     }
   }
 
@@ -123,6 +189,9 @@ class AttendanceSession {
       }
     } on ApiException catch (e) {
       if (e.statusCode == 404 || e.statusCode == 400) return null;
+      // Sin señal y no está en la lista guardada: se registra igual y el
+      // servidor lo valida al enviarlo.
+      if (isRetryable(e)) return {'_id': id, 'nombre': 'Empleado', 'apellidoPaterno': '…${id.substring(18)}'};
       rethrow;
     }
     return null;
@@ -132,9 +201,17 @@ class AttendanceSession {
   Future<Map?> _lastToday(String id, DateTime now) async {
     final local = _lastBySession[id];
     if (local != null) return local;
-    final from = Uri.encodeQueryComponent(startOfDay(now).toUtc().toIso8601String());
-    final data = await api.get('/attendance?employeeId=$id&startDate=$from&limit=1');
-    if (data is List && data.isNotEmpty && data.first is Map) return data.first as Map;
-    return null;
+    final since = startOfDay(now);
+    final from = Uri.encodeQueryComponent(since.toUtc().toIso8601String());
+    final pending = await queue.lastFor(id, since);
+    try {
+      final data = await api.get('/attendance?employeeId=$id&startDate=$from&limit=1');
+      final server = data is List && data.isNotEmpty && data.first is Map ? data.first as Map : null;
+      // Lo de la cola es más reciente que lo del servidor (aún no llega).
+      return pending ?? server;
+    } catch (e) {
+      if (!isRetryable(e)) rethrow;
+      return pending;
+    }
   }
 }

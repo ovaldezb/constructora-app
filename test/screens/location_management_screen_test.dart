@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvirex/screens/admin/location_management_screen.dart';
+import 'package:luvirex/utils/location.dart';
 
 import 'fake_backend.dart';
 
@@ -141,5 +142,39 @@ void main() {
 
     expect(jsonDecode(backend.calls('PUT', '/locations/dup').single.body), {'isActivo': true});
     expect(find.text('Locación reactivada.'), findsOneWidget);
+  });
+
+  testWidgets('fija el punto GPS de la obra con la ubicación actual y su radio', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: LocationManagementScreen(
+        api: backend.api,
+        locator: () async => const GpsFix(19.4326, -99.1332, precision: 6),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('location-nombre')), 'Obra Zócalo');
+    await tester.enterText(find.byKey(const Key('location-ubicacion')), 'Centro');
+    await tester.tap(find.byKey(const Key('location-use-gps')));
+    await tester.pumpAndSettle();
+    expect(find.text('19.43260, -99.13320'), findsOneWidget);
+    expect(find.text('Precisión ±6 m'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('location-radio')), '10');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Crear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Entre 20 y 5000'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('location-radio')), '150');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Crear'));
+    await tester.pumpAndSettle();
+
+    final body = jsonDecode(backend.calls('POST', '/locations').single.body);
+    expect(body['coordenadas'], {'lat': 19.4326, 'lng': -99.1332});
+    expect(body['radioMetros'], 150);
   });
 }
