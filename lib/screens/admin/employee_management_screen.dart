@@ -8,6 +8,7 @@ import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
 import '../../widgets/searchable_list.dart';
+import '../supervisor/attendance_scan_screen.dart';
 import 'employee_form_screen.dart';
 
 class EmployeeManagementScreen extends StatefulWidget {
@@ -240,7 +241,19 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Empleados')),
+      appBar: AppBar(
+        title: const Text('Gestión de Empleados'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Pasar lista',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => AttendanceScanScreen(employees: _employees)),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           await Navigator.push(

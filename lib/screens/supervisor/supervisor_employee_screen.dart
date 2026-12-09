@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -12,7 +11,7 @@ import '../../widgets/searchable_list.dart';
 import '../../services/auth_service.dart';
 import 'package:provider/provider.dart';
 import '../admin/employee_form_screen.dart';
-import 'qr_scanner_screen.dart';
+import 'attendance_scan_screen.dart';
 
 class SupervisorEmployeeScreen extends StatefulWidget {
   const SupervisorEmployeeScreen({super.key});
@@ -167,199 +166,16 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
     );
   }
 
-  Future<void> _scanQR(TextEditingController controller) async {
-    final result = await Navigator.push(
+  Future<void> _openAttendanceScan() async {
+    final count = await Navigator.push<int>(
       context,
-      MaterialPageRoute(builder: (_) => const QrScannerScreen()),
+      MaterialPageRoute(builder: (_) => AttendanceScanScreen(employees: _employees)),
     );
-    if (result != null && result is String) {
-      if (mounted) {
-        // Al modificar el texto, el TextField que escucha al controller se actualizará automáticamente
-        controller.text = result;
-      }
+    if (mounted && count != null && count > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Asistencia: $count registro${count == 1 ? '' : 's'} ✅')),
+      );
     }
-  }
-
-  Future<void> _showAttendanceModal() async {
-    final controller = TextEditingController();
-    String type = 'ENTRADA';
-    Map<String, dynamic>? selectedEmployee;
-
-    void _checkEmployee(String rawData, StateSetter setState) {
-       if (rawData.startsWith('employee/')) {
-         final id = rawData.split('/').last;
-         try {
-           final emp = _employees.firstWhere((e) => e['_id'] == id);
-           setState(() => selectedEmployee = emp);
-         } catch (_) {
-           setState(() => selectedEmployee = null);
-         }
-       } else {
-         setState(() => selectedEmployee = null);
-       }
-    }
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Tomar Asistencia'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                 const Text('Escanea o escribe el QR del empleado'),
-                 const SizedBox(height: 10),
-                 TextField(
-                   controller: controller,
-                   onChanged: (v) => _checkEmployee(v.trim(), setState),
-                   decoration: InputDecoration(
-                     labelText: 'QR Code Data',
-                     border: const OutlineInputBorder(),
-                     hintText: 'employee/ID',
-                     suffixIcon: IconButton(
-                       icon: const Icon(Icons.qr_code_scanner, color: Colors.blue),
-                       onPressed: () async {
-                         await _scanQR(controller);
-                         _checkEmployee(controller.text.trim(), setState);
-                       },
-                     ),
-                   ),
-                 ),
-                 if (selectedEmployee != null) ...[
-                   const SizedBox(height: 16),
-                   Card(
-                     color: Colors.grey.shade100,
-                     child: Padding(
-                       padding: const EdgeInsets.all(8.0),
-                       child: Column(
-                         children: [
-                           if (selectedEmployee!['photoUrl'] != null)
-                             ClipRRect(
-                               borderRadius: BorderRadius.circular(50),
-                               child: Image.network(
-                                 selectedEmployee!['photoUrl'],
-                                 width: 80,
-                                 height: 80,
-                                 fit: BoxFit.cover,
-                               ),
-                             )
-                           else
-                             const CircleAvatar(radius: 40, child: Icon(Icons.person, size: 40)),
-                           const SizedBox(height: 8),
-                           Text('${selectedEmployee!['nombre']} ${selectedEmployee!['apellidoPaterno']}',
-                             style: const TextStyle(fontWeight: FontWeight.bold), textAlign: TextAlign.center),
-                           Text(selectedEmployee!['puesto'] ?? 'Empleado',
-                             style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                         ],
-                       ),
-                     ),
-                   ),
-                   const SizedBox(height: 16),
-                   DropdownButtonFormField<String>(
-                     value: type,
-                     items: const [
-                       DropdownMenuItem(value: 'ENTRADA', child: Text('Entrada')),
-                       DropdownMenuItem(value: 'SALIDA', child: Text('Salida')),
-                     ],
-                     onChanged: (v) => setState(() => type = v!),
-                   ),
-                 ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar'),
-            ),
-            if (selectedEmployee != null)
-              ElevatedButton(
-                onPressed: () async {
-                   Navigator.pop(context); // Close dialog
-                   await _registerAttendance(selectedEmployee!['_id'], type);
-                },
-                child: const Text('Registrar'),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _registerAttendance(String employeeId, String type) async {
-    // Show loading
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-
-    try {
-      final payload = {
-        'employeeId': employeeId,
-        'type': type,
-        'supervisorId': 'SUPERVISOR_DEV_USER', // In real app, get from Cognito User Sub
-        'timestamp': DateTime.now().toIso8601String(),
-      };
-
-      await _apiService.post('/attendance', payload);
-      
-      if (mounted) {
-        Navigator.pop(context); // Close loading
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Asistencia registrada: $type ✅')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context); // Close loading
-        
-        String errorMessage = e.toString();
-        // Try to extract the JSON error message from the exception string
-        // The ApiService throws "Error 404: { "error": "..." }" or "Network Error: ..."
-        if (errorMessage.contains('{') && errorMessage.contains('}')) {
-          try {
-             final startIndex = errorMessage.indexOf('{');
-             final endIndex = errorMessage.lastIndexOf('}');
-             final jsonStr = errorMessage.substring(startIndex, endIndex + 1);
-             final errorMap = jsonDecode(jsonStr); // Needs dart:convert import, but ApiService uses it, so it might work if imported or we add import
-             if (errorMap.containsKey('error')) {
-               errorMessage = errorMap['error'];
-             }
-          } catch (_) {
-            // If parsing fails, use the original message
-          }
-        } else if (errorMessage.startsWith('Exception: ')) {
-           errorMessage = errorMessage.replaceFirst('Exception: ', '');
-        }
-
-        _showErrorDialog(errorMessage);
-      }
-    }
-  }
-
-  void _showErrorDialog(String message) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.error_outline, color: Colors.red),
-            SizedBox(width: 10),
-            Text('Error'),
-          ],
-        ),
-        content: Text(message, style: const TextStyle(fontSize: 16)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Entendido', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold)),
-          ),
-        ],
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-    );
   }
 
   Future<void> _showHistoryDialog(Map<String, dynamic> employee) async {
@@ -433,9 +249,9 @@ class _SupervisorEmployeeScreenState extends State<SupervisorEmployeeScreen> {
         title: const Text('Gestión de Empleados'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.camera_alt),
-            onPressed: _showAttendanceModal,
-            tooltip: 'Tomar Asistencia',
+            icon: const Icon(Icons.qr_code_scanner),
+            onPressed: _openAttendanceScan,
+            tooltip: 'Pasar lista',
           ),
           IconButton(
             icon: const Icon(Icons.logout),
