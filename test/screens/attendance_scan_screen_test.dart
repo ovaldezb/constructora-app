@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/screens/supervisor/attendance_scan_screen.dart';
+import 'package:luvirex/screens/supervisor/attendance_scan_screen.dart';
 
 import 'fake_backend.dart';
 

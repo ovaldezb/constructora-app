@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/screens/admin/reports_screen.dart';
+import 'package:luvirex/screens/admin/reports_screen.dart';
 
 import 'fake_backend.dart';
 

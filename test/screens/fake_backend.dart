@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:frontend/services/api_service.dart';
+import 'package:luvirex/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 

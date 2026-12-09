@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/hours.dart';
+import 'package:luvirex/utils/hours.dart';
 
 Map<String, dynamic> mark(String emp, String type, DateTime localTime, {String nombre = 'Juan'}) => {
       'employeeId': {'_id': emp, 'nombre': nombre, 'apellidoPaterno': 'Pérez', 'puesto': 'Cabo'},

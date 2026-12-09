@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/search.dart';
+import 'package:luvirex/utils/search.dart';
 
 void main() {
   test('ignora mayúsculas y acentos', () {

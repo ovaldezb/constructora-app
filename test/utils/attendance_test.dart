@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/attendance.dart';
+import 'package:luvirex/utils/attendance.dart';
 
 import '../screens/fake_backend.dart';
 

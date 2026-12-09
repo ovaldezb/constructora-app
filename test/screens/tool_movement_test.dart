@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/screens/admin/tool_form_screen.dart';
-import 'package:frontend/screens/admin/tool_management_screen.dart';
-import 'package:frontend/screens/admin/tool_movement_dialog.dart';
+import 'package:luvirex/screens/admin/tool_form_screen.dart';
+import 'package:luvirex/screens/admin/tool_management_screen.dart';
+import 'package:luvirex/screens/admin/tool_movement_dialog.dart';
 
 import 'fake_backend.dart';
 

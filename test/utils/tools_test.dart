@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/tools.dart';
+import 'package:luvirex/utils/tools.dart';
 
 void main() {
   test('al editar no se puede elegir "Prestado"', () {

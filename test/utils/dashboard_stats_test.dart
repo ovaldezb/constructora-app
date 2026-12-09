@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/dashboard_stats.dart';
+import 'package:luvirex/utils/dashboard_stats.dart';
 
 void main() {
   test('asistencia de hoy: distintos con entrada y quiénes siguen en obra', () {
