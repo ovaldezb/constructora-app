@@ -6,6 +6,9 @@ import 'admin/employee_management_screen.dart';
 import 'admin/location_management_screen.dart';
 import 'admin/tool_management_screen.dart';
 import 'admin/product_inventory_screen.dart';
+import 'admin/vehicle_management_screen.dart';
+import 'admin/reports_screen.dart';
+import 'admin/user_management_screen.dart';
 import 'admin/admin_dashboard.dart';
 import 'supervisor/supervisor_dashboard.dart';
 
@@ -117,6 +120,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _buildDrawerItem(context, 'Gestión de Locaciones', const LocationManagementScreen(), Icons.place),
               _buildDrawerItem(context, 'Gestión de Herramientas', const ToolManagementScreen(), Icons.build),
               _buildDrawerItem(context, 'Inventario (E/S)', const ProductInventoryScreen(), Icons.inventory),
+              _buildDrawerItem(context, 'Vehículos', const VehicleManagementScreen(), Icons.directions_car),
+              _buildDrawerItem(context, 'Reportes', const ReportsScreen(), Icons.analytics),
+              _buildDrawerItem(context, 'Usuarios', const UserManagementScreen(), Icons.manage_accounts),
             ],
           ],
         ),
