@@ -466,24 +466,24 @@ class _LoginScreenState extends State<LoginScreen>
           obscureText: _obscurePassword,
         ),
         const SizedBox(height: 8),
-        Row(
+        // Wrap en lugar de Row: con letra grande del sistema el enlace baja
+        // de renglón en vez de aplastar "Recordarme" letra por letra.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: InkWell(
-                onTap: () => auth.setRememberMe(!auth.rememberMe),
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: auth.rememberMe,
-                      activeColor: AppColors.primary,
-                      onChanged: (v) => auth.setRememberMe(v ?? false),
-                    ),
-                    const Flexible(
-                      child: Text('Recordarme',
-                          style: TextStyle(fontSize: 13)),
-                    ),
-                  ],
-                ),
+            InkWell(
+              onTap: () => auth.setRememberMe(!auth.rememberMe),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Checkbox(
+                    value: auth.rememberMe,
+                    activeColor: AppColors.primary,
+                    onChanged: (v) => auth.setRememberMe(v ?? false),
+                  ),
+                  const Text('Recordarme', style: TextStyle(fontSize: 13)),
+                ],
               ),
             ),
             TextButton(
