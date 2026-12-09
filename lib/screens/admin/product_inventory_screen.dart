@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/api_service.dart';
+import '../../widgets/searchable_list.dart';
 import '../../utils/locations.dart';
 import 'product_form_screen.dart';
 
@@ -25,7 +26,7 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
   }
 
   Future<void> _fetchData() async {
-    setState(() => _isLoading = true);
+    setState(() => _isLoading = _products.isEmpty);
     try {
       final productsData = await _apiService.get('/products');
       final locationsData = await _apiService.get('/locations');
@@ -303,10 +304,13 @@ class _ProductInventoryScreenState extends State<ProductInventoryScreen> {
       ) : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _products.length,
-              itemBuilder: (context, index) {
-                final product = _products[index];
+          : SearchableList(
+              items: _products,
+              hintText: 'Buscar producto',
+              emptyText: 'No hay productos registrados.',
+              searchFields: (p) => [p['nombre'], p['descripcion'], p['unidad']],
+              onRefresh: _fetchData,
+              itemBuilder: (context, product) {
                 return Card(
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: ListTile(

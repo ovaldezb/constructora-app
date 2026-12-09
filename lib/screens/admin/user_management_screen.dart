@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/searchable_list.dart';
 import 'user_registration_screen.dart';
 
 class UserManagementScreen extends StatefulWidget {
@@ -21,7 +22,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   Future<void> _fetchUsers() async {
-    setState(() => _isLoading = true);
+    setState(() => _isLoading = _users.isEmpty);
     try {
       final users = await _apiService.getUsers();
       setState(() {
@@ -86,15 +87,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _users.isEmpty
-              ? const Center(child: Text('No hay usuarios registrados.'))
-              : RefreshIndicator(
+          : SearchableList(
+                  items: _users,
+                  hintText: 'Buscar por nombre, email o perfil',
+                  emptyText: 'No hay usuarios registrados.',
+                  searchFields: (u) => [u['given_name'], u['middle_name'], u['family_name'], u['email'], u['profile']],
                   onRefresh: _fetchUsers,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16.0),
-                    itemCount: _users.length,
-                    itemBuilder: (context, index) {
-                      final user = _users[index];
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                  itemBuilder: (context, user) {
                       final isEnabled = user['enabled'] == true;
                       final profile = user['profile'] ?? 'SIN PERFIL';
                       final fullName = [
@@ -147,8 +147,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                           ),
                         ),
                       );
-                    },
-                  ),
+                  },
                 ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {

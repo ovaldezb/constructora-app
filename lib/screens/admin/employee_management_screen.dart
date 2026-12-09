@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
+import '../../widgets/searchable_list.dart';
+import '../supervisor/attendance_scan_screen.dart';
 import 'employee_form_screen.dart';
 
 class EmployeeManagementScreen extends StatefulWidget {
@@ -20,6 +22,15 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
   final _apiService = ApiService();
   List<dynamic> _employees = [];
   bool _isLoading = true;
+  String _filter = 'ACTIVOS';
+
+  bool _isActive(dynamic e) => e['isActivo'] ?? true;
+
+  List<dynamic> get _filtered => _employees.where((e) {
+        if (_filter == 'ACTIVOS') return _isActive(e);
+        if (_filter == 'INACTIVOS') return !_isActive(e);
+        return true;
+      }).toList();
 
   @override
   void initState() {
@@ -28,7 +39,8 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
   }
 
   Future<void> _fetchEmployees() async {
-    setState(() => _isLoading = true);
+    // Pantalla de carga solo la primera vez; al actualizar se ve el indicador de la lista.
+    setState(() => _isLoading = _employees.isEmpty);
     try {
       final data = await _apiService.get('/employees');
       if (mounted) {
@@ -229,7 +241,19 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Empleados')),
+      appBar: AppBar(
+        title: const Text('Gestión de Empleados'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Pasar lista',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => AttendanceScanScreen(employees: _employees)),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           await Navigator.push(
@@ -242,10 +266,22 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _employees.length,
-              itemBuilder: (context, index) {
-                final emp = _employees[index];
+          : SearchableList(
+              items: _filtered,
+              hintText: 'Buscar por nombre, puesto o locación',
+              emptyText: 'No hay empleados registrados.',
+              searchFields: (e) => [e['nombre'], e['apellidoPaterno'], e['apellidoMaterno'], e['puesto'], e['tipoEmpleado'], e['especialidad'], e['idLocacion'] is Map ? e['idLocacion']['nombre'] : null],
+              onRefresh: _fetchEmployees,
+              filters: FilterChipsBar<String>(
+                options: {
+                  'ACTIVOS': 'Activos (${_employees.where(_isActive).length})',
+                  'INACTIVOS': 'Inactivos (${_employees.where((e) => !_isActive(e)).length})',
+                  'TODOS': 'Todos (${_employees.length})',
+                },
+                selected: _filter,
+                onSelected: (v) => setState(() => _filter = v),
+              ),
+              itemBuilder: (context, emp) {
                 return Card(
                   color: (emp['isActivo'] ?? true) ? Colors.white : Colors.grey[200],
                   child: ListTile(

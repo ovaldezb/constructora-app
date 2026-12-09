@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'config.dart';
 import 'services/auth_service.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/splash_screen.dart';
@@ -408,7 +409,7 @@ class _LoginScreenState extends State<LoginScreen>
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text(
-                    'v0.0.1',
+                    'v$appVersion',
                     style: TextStyle(
                       color: AppColors.silver,
                       fontSize: 11,

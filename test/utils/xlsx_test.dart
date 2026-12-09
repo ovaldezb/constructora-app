@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/xlsx.dart';
+import 'package:luvirex/utils/xlsx.dart';
 
 void main() {
   final zip = Uint8List.fromList([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);

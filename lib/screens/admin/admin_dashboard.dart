@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/stats_header.dart';
 import 'location_management_screen.dart';
 import 'employee_management_screen.dart';
 import 'tool_management_screen.dart';
@@ -8,12 +10,48 @@ import 'vehicle_management_screen.dart';
 import 'reports_screen.dart';
 import 'user_management_screen.dart';
 
-class AdminDashboard extends StatelessWidget {
-  const AdminDashboard({super.key});
+class AdminDashboard extends StatefulWidget {
+  /// [api] solo se sustituye en pruebas.
+  const AdminDashboard({super.key, this.api});
+
+  final ApiService? api;
+
+  @override
+  State<AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends State<AdminDashboard> {
+  int _refresh = 0;
+
+  /// Abre un módulo y, al regresar, actualiza los indicadores.
+  Future<void> _open(Widget screen) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    if (mounted) setState(() => _refresh++);
+  }
 
   @override
   Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: () async => setState(() => _refresh++),
+      child: ListView(
+        children: [
+          StatsHeader(
+            api: widget.api,
+            showEmployees: true,
+            refreshToken: _refresh,
+            onToolsTap: () => _open(const ToolManagementScreen()),
+            onEmployeesTap: () => _open(const EmployeeManagementScreen()),
+          ),
+          _grid(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _grid(BuildContext context) {
     return GridView.extent(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       maxCrossAxisExtent: 200,
       padding: const EdgeInsets.all(16.0),
       crossAxisSpacing: 16.0,
@@ -24,43 +62,43 @@ class AdminDashboard extends StatelessWidget {
           title: 'Empleados',
           icon: Icons.people,
           color: AppColors.cardEmpleados,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen())),
+          onTap: () => _open(const EmployeeManagementScreen()),
         ),
         _AdminCard(
           title: 'Locaciones',
           icon: Icons.place,
           color: AppColors.cardLocaciones,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocationManagementScreen())),
+          onTap: () => _open(const LocationManagementScreen()),
         ),
         _AdminCard(
           title: 'Herramientas',
           icon: Icons.build,
           color: AppColors.cardHerramientas,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolManagementScreen())),
+          onTap: () => _open(const ToolManagementScreen()),
         ),
         _AdminCard(
           title: 'Inventario',
           icon: Icons.inventory,
           color: AppColors.cardInventario,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductInventoryScreen())),
+          onTap: () => _open(const ProductInventoryScreen()),
         ),
         _AdminCard(
           title: 'Vehículos',
           icon: Icons.directions_car,
           color: AppColors.cardVehiculos,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VehicleManagementScreen())),
+          onTap: () => _open(const VehicleManagementScreen()),
         ),
         _AdminCard(
           title: 'Reportes',
           icon: Icons.analytics,
           color: AppColors.cardReportes,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen())),
+          onTap: () => _open(const ReportsScreen()),
         ),
         _AdminCard(
           title: 'Usuarios',
           icon: Icons.manage_accounts,
           color: AppColors.cardUsuarios,
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementScreen())),
+          onTap: () => _open(const UserManagementScreen()),
         ),
       ],
     );

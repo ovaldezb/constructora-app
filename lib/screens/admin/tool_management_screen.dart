@@ -8,6 +8,7 @@ import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
 import '../../utils/tools.dart';
+import '../../widgets/searchable_list.dart';
 import 'tool_form_screen.dart';
 import 'tool_movement_dialog.dart';
 
@@ -26,6 +27,7 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
   List<dynamic> _tools = [];
   List<dynamic> _employees = [];
   bool _isLoading = true;
+  String _filter = 'TODAS';
 
   @override
   void initState() {
@@ -34,7 +36,7 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
   }
 
   Future<void> _fetchTools() async {
-    setState(() => _isLoading = true);
+    setState(() => _isLoading = _tools.isEmpty);
     try {
       final results = await Future.wait([
         _apiService.get('/tools'),
@@ -312,10 +314,21 @@ class _ToolManagementScreenState extends State<ToolManagementScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _tools.length,
-              itemBuilder: (context, index) {
-                final tool = _tools[index];
+          : SearchableList(
+              items: _tools.where((t) => matchesToolFilter(t, _filter)).toList(),
+              hintText: 'Buscar por descripción, tipo, serie o responsable',
+              emptyText: 'No hay herramientas registradas.',
+              searchFields: (t) => [t['descripcion'], t['tipo'], t['numeroSerie'], t['comentario'], personName(t['currentHolder'])],
+              onRefresh: _fetchTools,
+              filters: FilterChipsBar<String>(
+                options: {
+                  for (final f in toolFilters)
+                    f: '${toolFilterLabels[f]} (${_tools.where((t) => matchesToolFilter(t, f)).length})',
+                },
+                selected: _filter,
+                onSelected: (v) => setState(() => _filter = v),
+              ),
+              itemBuilder: (context, tool) {
                 final isActive = tool['isActivo'] ?? true;
                 final status = tool['estado'] ?? 'DISPONIBLE';
                 

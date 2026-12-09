@@ -40,3 +40,33 @@ String? holderId(Map<String, dynamic> tool) {
   if (holder is String && holder.isNotEmpty) return holder;
   return null;
 }
+
+/// Prestada y con la fecha comprometida de devolución ya pasada.
+bool isOverdueTool(Map<String, dynamic> tool, {DateTime? now}) {
+  if (tool['estado'] != 'PRESTADO') return false;
+  final devolucion = DateTime.tryParse(tool['fechaDevolucionEstimada'] ?? '');
+  return devolucion != null && devolucion.isBefore(now ?? DateTime.now());
+}
+
+/// Filtros de la lista de herramientas: 'TODAS', 'VENCIDA' o un estado.
+const toolFilters = ['TODAS', 'DISPONIBLE', 'PRESTADO', 'VENCIDA', 'EN_REPARACION', 'BAJA'];
+
+const toolFilterLabels = {
+  'TODAS': 'Todas',
+  'DISPONIBLE': 'Disponibles',
+  'PRESTADO': 'Prestadas',
+  'VENCIDA': 'Vencidas',
+  'EN_REPARACION': 'En reparación',
+  'BAJA': 'Baja',
+};
+
+bool matchesToolFilter(Map<String, dynamic> tool, String filter, {DateTime? now}) {
+  switch (filter) {
+    case 'TODAS':
+      return true;
+    case 'VENCIDA':
+      return isOverdueTool(tool, now: now);
+    default:
+      return (tool['estado'] ?? 'DISPONIBLE') == filter;
+  }
+}

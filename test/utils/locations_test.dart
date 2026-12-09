@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/utils/locations.dart';
+import 'package:luvirex/utils/locations.dart';
 
 void main() {
   final real = {'_id': 'a', 'nombre': 'Obra Centro', 'isActivo': true};
