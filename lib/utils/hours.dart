@@ -79,7 +79,8 @@ List<EmployeeHours> computeHours(List<dynamic> records) {
       } else if (open == null) {
         day.issues.add('Salida ${fmt(time)} sin entrada');
       } else {
-        day.worked += time.difference(open!);
+        // Redondeado al minuto, igual que la web.
+        day.worked += Duration(minutes: (time.difference(open!).inSeconds / 60).round());
         open = null;
       }
     }

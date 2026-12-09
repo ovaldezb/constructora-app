@@ -77,4 +77,13 @@ void main() {
     expect(lines[0], 'Empleado,Puesto,07/12/2026,08/12/2026,Total horas,Días trabajados,Incidencias');
     expect(lines[1], 'Juan Pérez,Cabo,8.50,0.00,8.50,1,08/12: Entrada 08:00 sin salida');
   });
+
+  test('cada turno se redondea al minuto (igual que la web)', () {
+    final r = computeHours([
+      {'employeeId': {'_id': 'e1'}, 'type': 'ENTRADA', 'timestamp': '2026-12-07T14:00:00.000Z'},
+      {'employeeId': {'_id': 'e1'}, 'type': 'SALIDA', 'timestamp': '2026-12-07T14:00:40.000Z'},
+    ]).single;
+    expect(r.total, const Duration(minutes: 1));
+    expect(formatDuration(r.total), '1 min');
+  });
 }
