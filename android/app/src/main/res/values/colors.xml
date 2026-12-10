@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Azul plano de la marca: fondo del arranque, sin destello blanco. -->
+    <color name="launch_background">#1B2631</color>
+</resources>

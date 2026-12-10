@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config.dart';
 import '../theme/app_colors.dart';
+import '../widgets/motion.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback onFinished;
@@ -111,10 +112,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppColors.splashGradient,
-        ),
+      body: BlueprintBackground(
         child: SafeArea(
           child: AnimatedBuilder(
             animation: Listenable.merge([_logoController, _fadeController]),
@@ -136,9 +134,10 @@ class _SplashScreenState extends State<SplashScreen>
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(24),
                             boxShadow: [
+                              // El brillo dorado crece al asentarse el logo.
                               BoxShadow(
-                                color: AppColors.accent.withAlpha(77),
-                                blurRadius: 30,
+                                color: AppColors.accent.withAlpha((40 + 50 * _textOpacity.value).round()),
+                                blurRadius: 30 + 14 * _textOpacity.value,
                                 spreadRadius: 5,
                               ),
                             ],

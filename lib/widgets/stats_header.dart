@@ -3,6 +3,7 @@ import '../services/api_service.dart';
 import '../utils/attendance_queue.dart';
 import '../utils/dashboard_stats.dart';
 import '../utils/products.dart';
+import 'motion.dart';
 
 /// Un indicador del panel.
 class StatTile {
@@ -183,7 +184,10 @@ class _StatsHeaderState extends State<StatsHeader> {
       child: Wrap(
         spacing: 12,
         runSpacing: 12,
-        children: [for (final t in _tiles!) _StatCard(tile: t)],
+        children: [
+          for (final (i, t) in _tiles!.indexed)
+            FadeSlideIn(delay: FadeSlideIn.stagger(i, stepMs: 50), child: _StatCard(tile: t)),
+        ],
       ),
     );
   }
@@ -198,35 +202,38 @@ class _StatCard extends StatelessWidget {
     final width = (MediaQuery.sizeOf(context).width - 32 - 12) / 2;
     return SizedBox(
       width: width.clamp(140, 220),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          onTap: tile.onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: tile.color.withValues(alpha: 0.15),
-                  child: Icon(tile.icon, color: tile.color, size: 22),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${tile.value}',
-                          style: TextStyle(
-                              fontSize: 22, fontWeight: FontWeight.bold, color: tile.color)),
-                      Text(tile.label,
-                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                          maxLines: 2),
-                    ],
+      child: PressScale(
+        enabled: tile.onTap != null,
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            onTap: tile.onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: tile.color.withValues(alpha: 0.15),
+                    child: Icon(tile.icon, color: tile.color, size: 22),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CountUpText(tile.value,
+                            style: TextStyle(
+                                fontSize: 22, fontWeight: FontWeight.bold, color: tile.color)),
+                        Text(tile.label,
+                            style: const TextStyle(fontSize: 12, color: Colors.black54),
+                            maxLines: 2),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

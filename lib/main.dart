@@ -7,6 +7,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/forgot_password_screen.dart';
 import 'theme/app_colors.dart';
+import 'widgets/motion.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,12 +61,23 @@ class _AppRootState extends State<AppRoot> {
           error: AppColors.error,
         ),
         scaffoldBackgroundColor: AppColors.background,
-        appBarTheme: const AppBarTheme(
+        appBarTheme: AppBarTheme(
           backgroundColor: AppColors.primaryDark,
           foregroundColor: Colors.white,
           centerTitle: true,
           elevation: 0,
+          scrolledUnderElevation: 2,
+          // Filo dorado bajo la barra, como en la web.
+          shape: Border(
+            bottom: BorderSide(color: AppColors.accent.withValues(alpha: 0.55), width: 1.5),
+          ),
         ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.primaryDark,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.accent),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
@@ -87,7 +99,10 @@ class _AppRootState extends State<AppRoot> {
           prefixIconColor: AppColors.primary,
         ),
         cardTheme: CardThemeData(
-          elevation: 2,
+          elevation: 1.5,
+          color: AppColors.surface,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: AppColors.primaryDark.withValues(alpha: 0.25),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -268,158 +283,200 @@ class _LoginScreenState extends State<LoginScreen>
             stops: [0.0, 0.35, 0.6],
           ),
         ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 28.0),
-                  child: FadeTransition(
-                    opacity: _fadeIn,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const SizedBox(height: 40),
+        child: Stack(
+          children: [
+            // Retícula de plano que se desvanece hacia abajo.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.sizeOf(context).height * 0.55,
+              child: IgnorePointer(
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.white, Colors.transparent],
+                  ).createShader(r),
+                  child: const CustomPaint(painter: BlueprintPainter(opacity: 0.08)),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Stack(
+                children: [
+                  Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 28.0),
+                      child: FadeTransition(
+                        opacity: _fadeIn,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(height: 40),
 
-                        // ── Logo ──
-                        Container(
-                          width: 140,
-                          height: 140,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.accent.withOpacity(0.25),
-                                blurRadius: 24,
-                                spreadRadius: 2,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: Image.asset(
-                              'assets/images/logo_vcm.jpg',
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 20),
-
-                        // ── App name ──
-                        const Text(
-                          'LuViRex',
-                          style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w300,
-                            color: Colors.white,
-                            letterSpacing: 6,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'VCM Arquitectura Inteligente',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withOpacity(0.7),
-                            letterSpacing: 2,
-                          ),
-                        ),
-
-                        const SizedBox(height: 40),
-
-                        // ── Form Card ──
-                        Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primaryDark.withOpacity(0.12),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Text(
-                                '¡Bienvenido!',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primaryDark,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isNewPwdReq
-                                    ? 'Crea tu nueva contraseña'
-                                    : 'Inicia sesión para continuar',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondary,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-
-                              const SizedBox(height: 24),
-
-                              // ── Gold accent line ──
-                              Center(
-                                child: Container(
-                                  width: 50,
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [AppColors.accentDark, AppColors.accent, AppColors.accentLight],
+                            // ── Logo ──
+                            FadeSlideIn(
+                              scale: 0.85,
+                              offset: const Offset(0, 0.12),
+                              duration: const Duration(milliseconds: 700),
+                              child: Container(
+                                width: 140,
+                                height: 140,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.accent.withOpacity(0.25),
+                                      blurRadius: 24,
+                                      spreadRadius: 2,
+                                      offset: const Offset(0, 8),
                                     ),
-                                    borderRadius: BorderRadius.circular(2),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Image.asset(
+                                    'assets/images/logo_vcm.jpg',
+                                    fit: BoxFit.contain,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 24),
+                            ),
 
-                              isNewPwdReq
-                                  ? _buildNewPasswordForm()
-                                  : _buildLoginForm(),
-                            ],
-                          ),
+                            const SizedBox(height: 20),
+
+                            // ── App name ──
+                            const FadeSlideIn(
+                              delay: Duration(milliseconds: 140),
+                              child: Text(
+                                'LuViRex',
+                                style: TextStyle(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w300,
+                                  color: Colors.white,
+                                  letterSpacing: 6,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 220),
+                              child: Text(
+                                'VCM Arquitectura Inteligente',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white.withOpacity(0.7),
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 40),
+
+                            // ── Form Card ──
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 300),
+                              offset: const Offset(0, 0.06),
+                              duration: const Duration(milliseconds: 650),
+                              child: Container(
+                                padding: const EdgeInsets.all(24),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primaryDark.withOpacity(0.12),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 10),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    const Text(
+                                      '¡Bienvenido!',
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 250),
+                                      child: Text(
+                                        key: ValueKey(isNewPwdReq),
+                                        isNewPwdReq
+                                            ? 'Crea tu nueva contraseña'
+                                            : 'Inicia sesión para continuar',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 24),
+
+                                    // ── Gold accent line ──
+                                    const Center(child: GoldRule(delay: Duration(milliseconds: 650))),
+                                    const SizedBox(height: 24),
+
+                                    AnimatedSize(
+                                      duration: const Duration(milliseconds: 320),
+                                      curve: archCurve,
+                                      child: AnimatedSwitcher(
+                                        duration: const Duration(milliseconds: 320),
+                                        switchInCurve: archCurve,
+                                        child: KeyedSubtree(
+                                          key: ValueKey(isNewPwdReq),
+                                          child: isNewPwdReq
+                                              ? _buildNewPasswordForm()
+                                              : _buildLoginForm(),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 40),
+                          ],
                         ),
-
-                        const SizedBox(height: 40),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
 
-              // ── Version badge ──
-              Positioned(
-                bottom: 16.0,
-                right: 16.0,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryDark.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Text(
-                    'v$appVersion',
-                    style: TextStyle(
-                      color: AppColors.silver,
-                      fontSize: 11,
-                      letterSpacing: 1,
+                  // ── Version badge ──
+                  Positioned(
+                    bottom: 16.0,
+                    right: 16.0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryDark.withOpacity(0.5),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'v$appVersion',
+                        style: TextStyle(
+                          color: AppColors.silver,
+                          fontSize: 11,
+                          letterSpacing: 1,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -500,32 +557,39 @@ class _LoginScreenState extends State<LoginScreen>
           ],
         ),
         const SizedBox(height: 16),
-        _isLoading
-            ? const Center(
-                child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.accent),
-                ),
-              )
-            : ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: _isLoading
+              ? const Center(
+                  key: ValueKey('cargando'),
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.accent),
                   ),
-                  elevation: 2,
+                )
+              : PressScale(
+                  key: const ValueKey('entrar'),
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 2,
+                    ),
+                    onPressed: _login,
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.login, size: 20),
+                        SizedBox(width: 8),
+                        Text('Entrar', style: TextStyle(fontSize: 17, letterSpacing: 1)),
+                      ],
+                    ),
+                  ),
                 ),
-                onPressed: _login,
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.login, size: 20),
-                    SizedBox(width: 8),
-                    Text('Entrar', style: TextStyle(fontSize: 17, letterSpacing: 1)),
-                  ],
-                ),
-              ),
+        ),
       ],
       ),
     );

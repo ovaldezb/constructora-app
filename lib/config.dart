@@ -7,4 +7,4 @@ class AppConfig {
 
 /// Versión visible en el login y el splash. Debe coincidir con `version` de
 /// pubspec.yaml (lo verifica test/config_test.dart).
-const appVersion = '1.2.0';
+const appVersion = '1.2.1';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/motion.dart';
 import 'admin/employee_management_screen.dart';
 import 'admin/location_management_screen.dart';
 import 'admin/tool_management_screen.dart';
@@ -45,6 +46,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Panel: $profile'),
+        flexibleSpace: const BlueprintAppBarBackground(),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),

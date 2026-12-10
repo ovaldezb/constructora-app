@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/stats_header.dart';
+import '../../widgets/motion.dart';
 import 'location_management_screen.dart';
 import 'employee_management_screen.dart';
 import 'tool_management_screen.dart';
@@ -58,7 +59,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       crossAxisSpacing: 16.0,
       mainAxisSpacing: 16.0,
       childAspectRatio: 1.0, 
-      children: [
+      children: _staggered([
         _AdminCard(
           title: 'Empleados',
           icon: Icons.people,
@@ -101,9 +102,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
           color: AppColors.cardUsuarios,
           onTap: () => _open(const UserManagementScreen()),
         ),
-      ],
+      ]),
     );
   }
+
+  /// Las tarjetas entran escalonadas, una tras otra.
+  List<Widget> _staggered(List<Widget> cards) => [
+        for (final (i, c) in cards.indexed)
+          FadeSlideIn(
+            delay: FadeSlideIn.stagger(i + 1, stepMs: 55),
+            offset: const Offset(0, 0.12),
+            scale: 0.96,
+            child: c,
+          ),
+      ];
 }
 
 class _AdminCard extends StatelessWidget {
@@ -121,27 +133,39 @@ class _AdminCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: color.withOpacity(0.2),
-              child: Icon(icon, color: color, size: 30),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-          ],
+    return PressScale(
+      child: Card(
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Ícono en círculo con degradado y anillo del color del módulo.
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [color.withValues(alpha: 0.10), color.withValues(alpha: 0.26)],
+                  ),
+                  border: Border.all(color: color.withValues(alpha: 0.35)),
+                ),
+                child: Icon(icon, color: color, size: 30),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
