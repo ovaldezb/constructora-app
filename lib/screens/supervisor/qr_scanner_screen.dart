@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../widgets/scanner_error.dart';
 
 class QrScannerScreen extends StatefulWidget {
   const QrScannerScreen({super.key});
@@ -63,6 +64,14 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       ),
       body: MobileScanner(
         controller: controller,
+        errorBuilder: (context, error, _) => ScannerErrorView(
+          error: error,
+          onRetry: () async {
+            // stop() limpia el "permiso negado"; sin eso start() no lo vuelve a pedir.
+            await controller.stop();
+            await controller.start();
+          },
+        ),
         onDetect: (capture) {
           final List<Barcode> barcodes = capture.barcodes;
           if (barcodes.isNotEmpty && !_isDisposed) {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../widgets/scanner_error.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../utils/attendance.dart';
@@ -78,6 +79,13 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
     // muestra el MobileScanner.
     await _controller?.start();
     if (mounted) _device?.call();
+  }
+
+  /// Reintenta abrir la cámara. stop() limpia el "permiso negado" que guarda
+  /// mobile_scanner; sin eso start() no vuelve a pedir el permiso.
+  Future<void> _restartCamera() async {
+    await _controller?.stop();
+    await _controller?.start();
   }
 
   /// Guarda la lista de empleados (o la recupera si se abrió sin señal) y
@@ -269,19 +277,24 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  widget.scanner ?? MobileScanner(controller: _controller, onDetect: _onDetect),
-                  IgnorePointer(
-                    child: Center(
-                      child: Container(
-                        width: 220,
-                        height: 220,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.white, width: 3),
-                          borderRadius: BorderRadius.circular(16),
+                  widget.scanner ??
+                      MobileScanner(
+                        controller: _controller,
+                        onDetect: _onDetect,
+                        errorBuilder: (context, error, _) => ScannerErrorView(
+                          error: error,
+                          onRetry: _restartCamera,
+                          hint: 'También puedes capturar el número con el teclado (arriba a la derecha).',
                         ),
                       ),
+                  // El marco se oculta si la cámara no abrió, para no tapar el aviso.
+                  if (_controller == null)
+                    _frame()
+                  else
+                    ValueListenableBuilder<MobileScannerState>(
+                      valueListenable: _controller!,
+                      builder: (context, state, _) => state.error != null ? const SizedBox.shrink() : _frame(),
                     ),
-                  ),
                   if (_busy) const Center(child: CircularProgressIndicator()),
                   Positioned(left: 12, right: 12, bottom: 12, child: _feedback()),
                 ],
@@ -289,6 +302,21 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
             ),
             _sessionList(),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _frame() {
+    return IgnorePointer(
+      child: Center(
+        child: Container(
+          width: 220,
+          height: 220,
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white, width: 3),
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
       ),
     );
