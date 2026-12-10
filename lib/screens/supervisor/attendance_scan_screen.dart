@@ -58,12 +58,26 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
   void initState() {
     super.initState();
     if (widget.scanner == null) {
-      _controller = MobileScannerController(detectionSpeed: DetectionSpeed.normal);
+      _controller = MobileScannerController(
+        detectionSpeed: DetectionSpeed.normal,
+        autoStart: false,
+      );
     }
     _prepareOffline();
-    // Pide el permiso de ubicación desde el inicio, no a media ráfaga.
-    _device?.call();
+    _startCameraThenLocation();
     _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) => _sync(quiet: true));
+  }
+
+  /// Abre la cámara y después pide la ubicación, desde el inicio y no a media
+  /// ráfaga. Van en orden porque Android atiende una solicitud de permisos a
+  /// la vez: si la de ubicación y la de cámara salen juntas, la de cámara se
+  /// interrumpe, mobile_scanner la toma como denegada y la vista queda en
+  /// negro con un "!".
+  Future<void> _startCameraThenLocation() async {
+    // start() no lanza por permisos: el error queda en el controller y lo
+    // muestra el MobileScanner.
+    await _controller?.start();
+    if (mounted) _device?.call();
   }
 
   /// Guarda la lista de empleados (o la recupera si se abrió sin señal) y

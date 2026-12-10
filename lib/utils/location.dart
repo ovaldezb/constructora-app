@@ -67,7 +67,7 @@ class DeviceLocator {
       problem = null;
       _last = GpsFix(p.latitude, p.longitude, precision: p.accuracy);
       _lastAt = DateTime.now();
-      return null;
+      return _last;
     } catch (_) {
       problem = 'No se pudo obtener la ubicación.';
       return null;
