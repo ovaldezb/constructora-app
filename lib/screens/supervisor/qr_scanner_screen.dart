@@ -64,10 +64,9 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       ),
       body: MobileScanner(
         controller: controller,
-        errorBuilder: (context, error, _) => ScannerErrorView(
+        errorBuilder: (context, error) => ScannerErrorView(
           error: error,
           onRetry: () async {
-            // stop() limpia el "permiso negado"; sin eso start() no lo vuelve a pedir.
             await controller.stop();
             await controller.start();
           },

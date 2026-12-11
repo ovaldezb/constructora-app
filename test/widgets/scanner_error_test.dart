@@ -58,4 +58,18 @@ void main() {
     expect(find.text('Reintentar'), findsNothing);
     expect(find.textContaining('no permite escanear'), findsOneWidget);
   });
+
+  testWidgets('otro error muestra el código técnico para soporte', (tester) async {
+    const err = MobileScannerException(
+      errorCode: MobileScannerErrorCode.genericError,
+      errorDetails: MobileScannerErrorDetails(code: 'MobileScanner', message: 'No camera found'),
+    );
+    await tester.pumpWidget(MaterialApp(home: ScannerErrorView(error: err, onRetry: () async {})));
+    expect(find.text('genericError · MobileScanner · No camera found'), findsOneWidget);
+  });
+
+  testWidgets('sin permiso no muestra el código técnico', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ScannerErrorView(error: _denied, onRetry: () async {})));
+    expect(find.textContaining('permissionDenied'), findsNothing);
+  });
 }

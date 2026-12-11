@@ -65,7 +65,8 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
       );
     }
     _prepareOffline();
-    _startCameraThenLocation();
+    // Tras el primer frame, cuando el MobileScanner ya está montado.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startCameraThenLocation());
     _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) => _sync(quiet: true));
   }
 
@@ -75,14 +76,17 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
   /// interrumpe, mobile_scanner la toma como denegada y la vista queda en
   /// negro con un "!".
   Future<void> _startCameraThenLocation() async {
-    // start() no lanza por permisos: el error queda en el controller y lo
-    // muestra el MobileScanner.
-    await _controller?.start();
+    // start() no lanza por permisos ni fallas de cámara: el error queda en el
+    // controller y lo muestra el MobileScanner.
+    try {
+      await _controller?.start();
+    } on MobileScannerException {
+      // Solo si se salió de la pantalla mientras abría.
+    }
     if (mounted) _device?.call();
   }
 
-  /// Reintenta abrir la cámara. stop() limpia el "permiso negado" que guarda
-  /// mobile_scanner; sin eso start() no vuelve a pedir el permiso.
+  /// Reintenta abrir la cámara (y pide el permiso otra vez si estaba negado).
   Future<void> _restartCamera() async {
     await _controller?.stop();
     await _controller?.start();
@@ -281,7 +285,7 @@ class _AttendanceScanScreenState extends State<AttendanceScanScreen> {
                       MobileScanner(
                         controller: _controller,
                         onDetect: _onDetect,
-                        errorBuilder: (context, error, _) => ScannerErrorView(
+                        errorBuilder: (context, error) => ScannerErrorView(
                           error: error,
                           onRetry: _restartCamera,
                           hint: 'También puedes capturar el número con el teclado (arriba a la derecha).',

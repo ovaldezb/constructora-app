@@ -80,7 +80,8 @@ class _ScannerErrorViewState extends State<ScannerErrorView> {
             'abre los ajustes de la app y activa Cámara en Permisos.'
         : switch (widget.error.errorCode) {
             MobileScannerErrorCode.unsupported => 'Este dispositivo no permite escanear con la cámara.',
-            _ => 'Puede que otra app la esté usando. Ciérrala e intenta de nuevo.',
+            _ => 'Toca "Reintentar". Si sigue igual, cierra otras apps que usen la cámara '
+                'o reinicia el teléfono.',
           };
     return ColoredBox(
       color: AppColors.primaryDark,
@@ -117,6 +118,13 @@ class _ScannerErrorViewState extends State<ScannerErrorView> {
                   label: const Text('Abrir ajustes de la app'),
                 ),
               ],
+              if (!_denied) ...[
+                const SizedBox(height: 12),
+                // Para soporte: con esto en la captura se sabe la causa real.
+                SelectableText(technicalDetail(widget.error),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11)),
+              ],
               if (widget.hint != null) ...[
                 const SizedBox(height: 12),
                 Text(widget.hint!,
@@ -129,4 +137,14 @@ class _ScannerErrorViewState extends State<ScannerErrorView> {
       ),
     );
   }
+}
+
+/// Código y mensaje del error, p. ej. "genericError · MobileScanner: No camera found…".
+String technicalDetail(MobileScannerException error) {
+  final d = error.errorDetails;
+  return [
+    error.errorCode.name,
+    if (d?.code != null) d!.code!,
+    if (d?.message != null) d!.message!,
+  ].join(' · ');
 }
